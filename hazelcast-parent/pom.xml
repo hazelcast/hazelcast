@@ -701,12 +701,6 @@
                     </exclusion>
                 </exclusions>
             </dependency>
-            <!-- Convergence between org.apache.hadoop:hadoop-client:jar:3.5.0:compile and GCS -->
-            <dependency>
-                <groupId>com.google.re2j</groupId>
-                <artifactId>re2j</artifactId>
-                <version>1.8</version>
-            </dependency>
 
             <dependency>
                 <groupId>org.jetbrains.kotlin</groupId>
