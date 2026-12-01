@@ -753,6 +753,14 @@ public class LocalMapStatsTest extends HazelcastTestSupport {
     }
 
     @Test
+    public void testOversizedEntry_putSameEntryDoesCountEntryAgain() {
+        assertOversizedWrite(true, (map, key) -> {
+            map.put(key, OVERSIZED_VALUE);
+            map.put(key, OVERSIZED_VALUE);
+        }, 2);
+    }
+
+    @Test
     public void testOversizedEntry_lastIsMostRecentNotLargest() {
         assertOversizedWrite(true, (map, key) -> {
             map.put(key, LARGER_OVERSIZED_VALUE);
