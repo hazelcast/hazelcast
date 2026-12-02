@@ -146,12 +146,11 @@ class DefaultQueryCache<K, V> extends AbstractInternalQueryCache<K, V> {
      * if that sequence is still there, it will be succeeded, otherwise query cache content stays inconsistent.
      */
     private boolean isTryRecoverSucceeded(ConcurrentMap<Integer, Long> brokenSequences) {
-        int numberOfBrokenSequences = brokenSequences.size();
         InvokerWrapper invokerWrapper = context.getInvokerWrapper();
         SubscriberContext subscriberContext = context.getSubscriberContext();
         SubscriberContextSupport subscriberContextSupport = subscriberContext.getSubscriberContextSupport();
 
-        List<Future<Object>> futures = new ArrayList<>(numberOfBrokenSequences);
+        List<Future<Object>> futures = new ArrayList<>(brokenSequences.size());
         for (Map.Entry<Integer, Long> entry : brokenSequences.entrySet()) {
             Integer partitionId = entry.getKey();
             Long sequence = entry.getValue();
@@ -171,7 +170,7 @@ class DefaultQueryCache<K, V> extends AbstractInternalQueryCache<K, V> {
                 successCount++;
             }
         }
-        return successCount == numberOfBrokenSequences;
+        return successCount == futures.size();
     }
 
     @Override
@@ -197,7 +196,9 @@ class DefaultQueryCache<K, V> extends AbstractInternalQueryCache<K, V> {
 
         InvokerWrapper invokerWrapper = context.getInvokerWrapper();
         if (invokerWrapper instanceof NodeInvokerWrapper) {
-            subscriberContext.getEventService().removePublisherListener(mapName, cacheId, publisherListenerId);
+            if (publisherListenerId != null) {
+                subscriberContext.getEventService().removePublisherListener(mapName, cacheId, publisherListenerId);
+            }
 
             Collection<Member> memberList = context.getMemberList();
             List<Future> futures = new ArrayList<>(memberList.size());
@@ -211,8 +212,10 @@ class DefaultQueryCache<K, V> extends AbstractInternalQueryCache<K, V> {
             waitWithDeadline(futures, OPERATION_WAIT_TIMEOUT_MINUTES, MINUTES);
         } else {
             try {
-                subscriberContext.getEventService()
-                        .removePublisherListener(mapName, cacheId, publisherListenerId);
+                if (publisherListenerId != null) {
+                    subscriberContext.getEventService()
+                            .removePublisherListener(mapName, cacheId, publisherListenerId);
+                }
             } finally {
                 Object removePublisher = subscriberContextSupport
                         .createDestroyQueryCacheOperation(mapName, cacheId);
@@ -475,10 +478,17 @@ class DefaultQueryCache<K, V> extends AbstractInternalQueryCache<K, V> {
                     return;
                 }
 
-                // 1. Reset client-side subscriber resources
+                // 1. Deregister old publisher listener before resetting subscriber state
+                UUID listenerId = getPublisherListenerId();
+                if (listenerId != null) {
+                    subscriberContext.getEventService().removePublisherListener(mapName, cacheId, listenerId);
+                    clearPublisherListenerId();
+                }
+
+                // 2. Reset client-side subscriber resources
                 subscriberAccumulator.reset();
 
-                // 2. Reset/recreate server-side publisher resources
+                // 3. Reset/recreate server-side publisher resources
                 QueryCacheRequest request = newQueryCacheRequest()
                         .withCacheName(cacheName)
                         .forMap(delegate)
