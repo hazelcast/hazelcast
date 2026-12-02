@@ -329,6 +329,17 @@ public final class HashUtil {
     }
 
     /**
+     * SplitMix64 finalizer to mix 64-bit values.
+     * @param z the 64-bit value to mix
+     * @return the mixed 64-bit value
+     */
+    public static long splitMix64(long z) {
+        z = (z ^ (z >>> 30)) * 0xbf58476d1ce4e5b9L;
+        z = (z ^ (z >>> 27)) * 0x94d049bb133111ebL;
+        return z ^ (z >>> 31);
+    }
+
+    /**
      * Hash code for multiple objects using {@link Arrays#hashCode(Object[])}.
      */
     public static int hashCode(Object... objects) {
