@@ -61,6 +61,7 @@ public class NodeQueryCacheEndToEndConstructor extends AbstractQueryCacheEndToEn
         }
 
         if (populate) {
+            ensureSubscriberAccumulatorCreated(info);
             madePublishable(info.getMapName(), info.getCacheId());
         }
     }
