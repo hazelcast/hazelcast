@@ -19,43 +19,14 @@ package com.hazelcast.jet.pulsar.sql;
 import java.io.Serializable;
 import java.util.Objects;
 
-public class TestUser implements Serializable {
-    private int id;
-    private String name;
-    private Integer favoriteNumber;
+public class TestUser extends TestBasicUser implements Serializable {
     private TestInnerObject innerObject;
 
     public TestUser() { }
 
     public TestUser(int id, String name, Integer favoriteNumber, TestInnerObject innerObject) {
-        this.id = id;
-        this.name = name;
-        this.favoriteNumber = favoriteNumber;
+        super(id, name, favoriteNumber);
         this.innerObject = innerObject;
-    }
-
-    public int getId() {
-        return id;
-    }
-
-    public void setId(int id) {
-        this.id = id;
-    }
-
-    public String getName() {
-        return name;
-    }
-
-    public void setName(String name) {
-        this.name = name;
-    }
-
-    public Integer getFavoriteNumber() {
-        return favoriteNumber;
-    }
-
-    public void setFavoriteNumber(Integer favoriteNumber) {
-        this.favoriteNumber = favoriteNumber;
     }
 
     public TestInnerObject getInnerObject() {
@@ -68,22 +39,18 @@ public class TestUser implements Serializable {
 
     @Override
     public boolean equals(Object o) {
-        if (!(o instanceof TestUser testUser)) {
+        if (o == null || getClass() != o.getClass()) {
             return false;
         }
-        return id == testUser.id && Objects.equals(name, testUser.name)
-                   && Objects.equals(favoriteNumber, testUser.favoriteNumber)
-                   && Objects.equals(innerObject, testUser.innerObject);
+        if (!super.equals(o)) {
+            return false;
+        }
+        TestUser testUser = (TestUser) o;
+        return Objects.equals(getInnerObject(), testUser.getInnerObject());
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(id, name, favoriteNumber, innerObject);
-    }
-
-    @Override
-    public String toString() {
-        return "TestUser{" + "id=" + id + ", name='" + name + '\'' + ", favoriteNumber=" + favoriteNumber + ", inner=" + innerObject
-                   + '}';
+        return Objects.hash(super.hashCode(), getInnerObject());
     }
 }

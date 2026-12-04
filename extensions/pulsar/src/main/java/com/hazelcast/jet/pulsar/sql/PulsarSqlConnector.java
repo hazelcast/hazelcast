@@ -16,6 +16,7 @@
 package com.hazelcast.jet.pulsar.sql;
 
 import com.hazelcast.function.FunctionEx;
+import com.hazelcast.internal.serialization.InternalSerializationService;
 import com.hazelcast.jet.core.EventTimePolicy;
 import com.hazelcast.jet.core.ProcessorMetaSupplier;
 import com.hazelcast.jet.core.Vertex;
@@ -31,6 +32,8 @@ import com.hazelcast.jet.sql.impl.connector.keyvalue.KvMetadataJsonResolver;
 import com.hazelcast.jet.sql.impl.connector.keyvalue.KvMetadataNullResolver;
 import com.hazelcast.jet.sql.impl.connector.keyvalue.KvMetadataResolver;
 import com.hazelcast.jet.sql.impl.connector.keyvalue.KvMetadataResolvers;
+import com.hazelcast.jet.sql.impl.connector.keyvalue.MetadataCompactResolver;
+import com.hazelcast.jet.sql.impl.connector.map.MetadataPortableResolver;
 import com.hazelcast.spi.impl.NodeEngine;
 import com.hazelcast.sql.impl.QueryException;
 import com.hazelcast.sql.impl.expression.Expression;
@@ -63,7 +66,9 @@ public class PulsarSqlConnector implements SqlConnector {
             new KvMetadataResolver[]{
                 KvMetadataJavaResolver.INSTANCE,
                 KvMetadataJsonResolver.INSTANCE,
-                KvMetadataAvroResolver.INSTANCE
+                KvMetadataAvroResolver.INSTANCE,
+                MetadataCompactResolver.INSTANCE,
+                MetadataPortableResolver.INSTANCE
             }
     );
 
@@ -133,8 +138,9 @@ public class PulsarSqlConnector implements SqlConnector {
                                       @Nonnull SqlConnector.SqlExternalResource externalResource,
                                       @Nonnull List<MappingField> resolvedFields) {
         final Map<String, String> options = externalResource.options();
-        KvMetadata keyMetadata = METADATA_RESOLVERS.resolveMetadata(true, resolvedFields, options, null);
-        KvMetadata valueMetadata = METADATA_RESOLVERS.resolveMetadata(false, resolvedFields, options, null);
+        var serializationService = (InternalSerializationService) nodeEngine.getSerializationService();
+        KvMetadata keyMetadata = METADATA_RESOLVERS.resolveMetadata(true, resolvedFields, options, serializationService);
+        KvMetadata valueMetadata = METADATA_RESOLVERS.resolveMetadata(false, resolvedFields, options, serializationService);
         List<TableField> fields = Stream.concat(keyMetadata.getFields().stream(), valueMetadata.getFields().stream()).toList();
 
         return new PulsarTable(

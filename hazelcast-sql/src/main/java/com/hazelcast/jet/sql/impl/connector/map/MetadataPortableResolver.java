@@ -82,7 +82,7 @@ public final class MetadataPortableResolver implements KvMetadataResolver {
                     .build()),
             QueryDataType.OBJECT);
 
-    static final MetadataPortableResolver INSTANCE = new MetadataPortableResolver();
+    public static final MetadataPortableResolver INSTANCE = new MetadataPortableResolver();
 
     private MetadataPortableResolver() {
     }
