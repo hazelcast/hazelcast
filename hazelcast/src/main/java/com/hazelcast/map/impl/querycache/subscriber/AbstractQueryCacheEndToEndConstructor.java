@@ -87,11 +87,13 @@ public abstract class AbstractQueryCacheEndToEndConstructor implements QueryCach
 
             info.setPublishable(true);
 
-            UUID publisherListenerId = queryCache.getPublisherListenerId();
-            if (publisherListenerId == null) {
-                createSubscriberAccumulator(info);
+            if (!info.isPopulate() && !request.isUrgent()) {
+                ensureSubscriberAccumulatorCreated(info);
             }
             createPublisherAccumulator(info, request.isUrgent());
+            if (!info.isPopulate()) {
+                ensureSubscriberAccumulatorCreated(info);
+            }
 
         } catch (Throwable throwable) {
             removeQueryCacheConfig(mapName, request.getCacheName());
@@ -117,6 +119,12 @@ public abstract class AbstractQueryCacheEndToEndConstructor implements QueryCach
         SubscriberContext subscriberContext = context.getSubscriberContext();
         AccumulatorInfoSupplier accumulatorInfoSupplier = subscriberContext.getAccumulatorInfoSupplier();
         accumulatorInfoSupplier.putIfAbsent(info.getMapName(), info.getCacheId(), info);
+    }
+
+    protected final void ensureSubscriberAccumulatorCreated(AccumulatorInfo info) {
+        if (queryCache.getPublisherListenerId() == null) {
+            createSubscriberAccumulator(info);
+        }
     }
 
     protected Object toObject(Object data) {

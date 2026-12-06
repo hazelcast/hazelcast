@@ -60,6 +60,7 @@ public class ClientQueryCacheEndToEndConstructor extends AbstractQueryCacheEndTo
         }
 
         if (info.isPopulate()) {
+            ensureSubscriberAccumulatorCreated(info);
             madePublishable(info.getMapName(), info.getCacheId(), urgent);
         }
     }
