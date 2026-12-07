@@ -1093,8 +1093,8 @@ public class DefaultRecordStore extends AbstractEvictableRecordStore {
                     staticParams.isStore(), staticParams.isBackup());
         } else {
             oldValue = updateRecord(record, key, oldValue, newValue, changeExpiryOnUpdate,
-                    ttl, maxIdle, expiryTime, now, transactionId,
-                    staticParams.isStore(), staticParams.isCountAsAccess(), staticParams.isBackup());
+                    ttl, maxIdle, expiryTime, now, transactionId, staticParams.isStore(),
+                    staticParams.isCountAsAccess(), staticParams.isBackup(), staticParams.isSetTtl());
         }
         return oldValue;
     }
@@ -1132,7 +1132,7 @@ public class DefaultRecordStore extends AbstractEvictableRecordStore {
     protected Object updateRecord(Record record, Data key, Object oldValue, Object newValue,
                                   boolean changeExpiryOnUpdate, long ttl, long maxIdle,
                                   long expiryTime, long now, UUID transactionId,
-                                  boolean store, boolean countAsAccess, boolean backup) {
+                                  boolean store, boolean countAsAccess, boolean backup, boolean setTtl) {
         updateRecord0(record, now, countAsAccess);
 
         if (mapDataStore != EMPTY_MAP_DATA_STORE && store) {
@@ -1141,7 +1141,7 @@ public class DefaultRecordStore extends AbstractEvictableRecordStore {
         }
 
         return updateMemory(record, key, oldValue, newValue, changeExpiryOnUpdate,
-                ttl, maxIdle, expiryTime, now, backup);
+                ttl, maxIdle, expiryTime, now, backup, setTtl);
     }
 
     public void updateRecord0(Record record, long now, boolean countAsAccess) {
@@ -1156,12 +1156,12 @@ public class DefaultRecordStore extends AbstractEvictableRecordStore {
     @SuppressWarnings("checkstyle:parameternumber")
     public Object updateMemory(Record record, Data key, Object oldValue, Object newValue,
                                boolean changeExpiryOnUpdate, long ttl, long maxIdle,
-                               long expiryTime, long now, boolean backup) {
+                               long expiryTime, long now, boolean backup, boolean setTtl) {
         Record latestRecordAfterUpdate = storage.updateRecordValue(key, record, newValue);
         if (changeExpiryOnUpdate) {
             expirySystem.add(key, ttl, maxIdle, expiryTime, now, now);
         }
-        mutationObserver.onUpdateRecord(key, latestRecordAfterUpdate, oldValue, newValue, backup);
+        mutationObserver.onUpdateRecord(key, latestRecordAfterUpdate, oldValue, newValue, backup, setTtl);
         return oldValue;
     }
 
@@ -1257,7 +1257,7 @@ public class DefaultRecordStore extends AbstractEvictableRecordStore {
 
             boolean persist = persistenceEnabledFor(provenance);
             updateRecord(record, key, oldValue, newValue, true, UNSET, UNSET, UNSET,
-                    now, null, persist, true, false);
+                    now, null, persist, true, false, false);
             mergeRecordExpiration(key, record, mergingEntry, now);
             return MapMergeResponse.RECORD_UPDATED;
         }

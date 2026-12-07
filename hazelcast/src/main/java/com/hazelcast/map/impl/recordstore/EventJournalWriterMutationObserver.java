@@ -50,7 +50,7 @@ public class EventJournalWriterMutationObserver implements MutationObserver {
 
     @Override
     public void onUpdateRecord(@Nonnull Data key, @Nonnull Record record,
-                               Object oldValue, Object newValue, boolean backup) {
+                               Object oldValue, Object newValue, boolean backup, boolean setTtl) {
         eventJournal.writeUpdateEvent(eventJournalConfig, objectNamespace,
                 partitionId, key, oldValue, newValue);
     }

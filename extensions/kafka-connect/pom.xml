@@ -125,11 +125,11 @@
                         </goals>
                         <configuration>
                             <!-- The connector bundles netty with it, when bumping the version check compatibility with our netty dep -->
-                            <url>https://repository.hazelcast.com/download/tests/neo4j-kafka-connect-5.1.19.jar
+                            <url>https://repository.hazelcast.com/download/tests/neo4j-kafka-connect-neo4j-6.1.0.jar
                             </url>
                             <unpack>false</unpack>
                             <outputDirectory>${project.build.directory}/test-classes</outputDirectory>
-                            <sha256>0e557923709c0a6b0d1ac6adb2fa4e9bc2a0de50e80bccc4b3f30804933c9447</sha256>
+                            <sha256>387f96b08eb70eed436c62ef88abb37e83107c0518c857a1786e48f8226c8466</sha256>
                         </configuration>
                     </execution>
                     <execution>

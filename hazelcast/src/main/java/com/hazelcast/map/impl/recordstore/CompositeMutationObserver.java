@@ -100,11 +100,11 @@ class CompositeMutationObserver<R extends Record> implements MutationObserver<R>
 
     @Override
     public void onUpdateRecord(@Nonnull Data key, @Nonnull R record,
-                               Object oldValue, Object newValue, boolean backup) {
+                               Object oldValue, Object newValue, boolean backup, boolean setTtl) {
         Throwable throwable = null;
         for (int i = 0; i < mutationObservers.size(); i++) {
             try {
-                mutationObservers.get(i).onUpdateRecord(key, record, oldValue, newValue, backup);
+                mutationObservers.get(i).onUpdateRecord(key, record, oldValue, newValue, backup, setTtl);
             } catch (Throwable t) {
                 if (throwable == null) {
                     throwable = t;

@@ -21,6 +21,7 @@ import com.hazelcast.internal.serialization.impl.DefaultSerializationServiceBuil
 import com.hazelcast.internal.serialization.impl.compact.FieldDescriptor;
 import com.hazelcast.internal.serialization.impl.compact.SchemaWriter;
 import com.hazelcast.nio.serialization.FieldKind;
+import com.hazelcast.sql.impl.expression.MockExpressionEvalContext;
 import com.hazelcast.test.HazelcastParallelClassRunner;
 import com.hazelcast.test.annotation.ParallelJVMTest;
 import com.hazelcast.test.annotation.QuickTest;
@@ -29,7 +30,6 @@ import org.junit.experimental.categories.Category;
 import org.junit.runner.RunWith;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.mock;
 
 @RunWith(HazelcastParallelClassRunner.class)
 @Category({QuickTest.class, ParallelJVMTest.class})
@@ -44,7 +44,7 @@ public class CompactUpsertTargetDescriptorTest {
                 new CompactUpsertTargetDescriptor(new SchemaWriter("test").build());
 
         // when
-        UpsertTarget target = descriptor.create(mock());
+        UpsertTarget target = descriptor.create(new MockExpressionEvalContext());
 
         // then
         assertThat(target).isInstanceOf(CompactUpsertTarget.class);
