@@ -17,7 +17,7 @@ Hazelcast is named in the Gartner Market Guide to Event Stream Processing and a 
 Hazelcast provides a platform that can handle multiple types of workloads for
 building real-time applications.
 
-* Stateful data processing over streaming data or data at rest
+* Stateful data processing over streaming data or data at restdd
 * Querying streaming and batch data sources directly using SQL
 * Ingesting data through a library of connectors and serving it using
   low-latency SQL queries
