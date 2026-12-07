@@ -795,18 +795,6 @@
                 <artifactId>affinity</artifactId>
                 <version>2026.2</version>
             </dependency>
-            <!--
-                Addresses convergence between:
-                - `com.google.cloud.bigdataoss:gcs-connector`
-                - `com.google.cloud.bigdataoss:gcsio`
-                - `com.google.guava:guava`
-                - `org.apache.pulsar:pulsar-client-v5-shaded`
-            -->
-            <dependency>
-                <groupId>org.jspecify</groupId>
-                <artifactId>jspecify</artifactId>
-                <version>1.0.1</version>
-            </dependency>
         </dependencies>
     </dependencyManagement>
 
