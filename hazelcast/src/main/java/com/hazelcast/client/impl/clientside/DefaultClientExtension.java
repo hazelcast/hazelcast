@@ -19,10 +19,10 @@ package com.hazelcast.client.impl.clientside;
 import com.hazelcast.client.HazelcastClientNotActiveException;
 import com.hazelcast.client.config.ClientConfig;
 import com.hazelcast.client.config.ClientNetworkConfig;
+import com.hazelcast.client.config.RoutingMode;
 import com.hazelcast.client.config.SocketOptions;
 import com.hazelcast.client.impl.ClientExtension;
 import com.hazelcast.client.impl.connection.tcp.ClientPlainChannelInitializer;
-import com.hazelcast.client.config.RoutingMode;
 import com.hazelcast.client.impl.proxy.ClientMapProxy;
 import com.hazelcast.client.impl.spi.ClientClusterService;
 import com.hazelcast.client.impl.spi.ClientProxyFactory;
@@ -41,9 +41,10 @@ import com.hazelcast.config.SerializationConfig;
 import com.hazelcast.config.SocketInterceptorConfig;
 import com.hazelcast.core.HazelcastInstance;
 import com.hazelcast.cp.CPSubsystem;
-import com.hazelcast.cp.CPSubsystemStubImpl;
+import com.hazelcast.client.cp.internal.CPSubsystemImpl;
+import com.hazelcast.client.cp.internal.datastructures.proxy.ClientRaftProxyFactory;
+import com.hazelcast.client.cp.internal.session.ClientProxySessionManager;
 import com.hazelcast.cp.internal.session.ProxySessionManager;
-import com.hazelcast.cp.internal.session.StubProxySessionManager;
 import com.hazelcast.instance.BuildInfo;
 import com.hazelcast.instance.BuildInfoProvider;
 import com.hazelcast.internal.memory.DefaultMemoryStats;
@@ -153,6 +154,7 @@ public class DefaultClientExtension implements ClientExtension {
                     .setHazelcastInstance(hazelcastInstance)
                     .setNotActiveExceptionSupplier(HazelcastClientNotActiveException::new)
                     .setSchemaService(client.getSchemaService())
+                    .setProperties(client.getProperties())
                     .build();
         } catch (Exception e) {
             throw rethrow(e);
@@ -250,12 +252,12 @@ public class DefaultClientExtension implements ClientExtension {
 
     @Override
     public CPSubsystem createCPSubsystem(HazelcastClientInstanceImpl hazelcastClientInstance) {
-        return new CPSubsystemStubImpl(true);
+        return new CPSubsystemImpl(new ClientRaftProxyFactory(hazelcastClientInstance));
     }
 
     @Override
     public ProxySessionManager createProxySessionManager(HazelcastClientInstanceImpl hazelcastClientInstance) {
-        return new StubProxySessionManager();
+        return new ClientProxySessionManager(hazelcastClientInstance);
     }
 
     @Override

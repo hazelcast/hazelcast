@@ -133,7 +133,7 @@ public class DynamicConfigTest extends HazelcastTestSupport {
 
     protected HazelcastInstance[] newInstances() {
         TestHazelcastInstanceFactory factory = createHazelcastInstanceFactory(INSTANCE_COUNT);
-        return factory.newInstances();
+        return factory.newInstances(smallInstanceConfig());
     }
 
     protected HazelcastInstance getDriver() {
@@ -935,7 +935,8 @@ public class DynamicConfigTest extends HazelcastTestSupport {
                 .setMetadataPolicy(MetadataPolicy.OFF)
                 .setReadBackupData(true)
                 .setStatisticsEnabled(false)
-                .setPerEntryStatsEnabled(true);
+                .setPerEntryStatsEnabled(true)
+                .setOversizedEntryThresholdBytes(2048);
 
         mapConfig.getEvictionConfig()
                 .setEvictionPolicy(EvictionPolicy.RANDOM)

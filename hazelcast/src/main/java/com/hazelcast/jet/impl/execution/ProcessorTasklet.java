@@ -90,6 +90,7 @@ import static com.hazelcast.jet.impl.execution.ProcessorState.SNAPSHOT_COMMIT_PR
 import static com.hazelcast.jet.impl.execution.ProcessorState.WAITING_FOR_SNAPSHOT_COMPLETED;
 import static com.hazelcast.jet.impl.execution.WatermarkCoalescer.IDLE_MESSAGE;
 import static com.hazelcast.jet.impl.execution.WatermarkCoalescer.IDLE_MESSAGE_TIME;
+import static com.hazelcast.jet.impl.processor.ProcessorWrapper.unwrap;
 import static com.hazelcast.jet.impl.util.PrefixedLogger.prefix;
 import static com.hazelcast.jet.impl.util.PrefixedLogger.prefixedLogger;
 import static com.hazelcast.jet.impl.util.ProgressState.NO_PROGRESS;
@@ -153,6 +154,8 @@ public class ProcessorTasklet implements Tasklet {
     // Once a terminal snapshot barrier is reached, this is always true.
     private boolean waitForAllBarriers;
 
+    private boolean awaitInitialSnapshot;
+
     private final AtomicLongArray receivedCounts;
     private final AtomicLongArray receivedBatches;
     private final AtomicLongArray emittedCounts;
@@ -209,6 +212,7 @@ public class ProcessorTasklet implements Tasklet {
         waitForAllBarriers = ssContext.processingGuarantee() == ProcessingGuarantee.EXACTLY_ONCE;
 
         coalescers = new KeyedWatermarkCoalescer(instreams.size());
+        awaitInitialSnapshot = ssContext.isAwaitInitialSnapshot();
     }
 
     private Queue<InboundEdgeStream[]> createInstreamGroupQueue(List<? extends InboundEdgeStream> instreams) {
@@ -548,6 +552,17 @@ public class ProcessorTasklet implements Tasklet {
                 return;
             }
         }
+
+        if (awaitInitialSnapshot) {
+            if (ssContext.isAwaitInitialSnapshot()) {
+                logger.finest("Processor did not started, await initial snapshot");
+                return;
+            } else {
+                awaitInitialSnapshot = false;
+                logger.fine("Processor: " + processor.getClass().getSimpleName() + " initial snapshot done. Start processing");
+            }
+        }
+
         if (processor.complete()) {
             progTracker.madeProgress();
             state = pendingSnapshotId2 < pendingSnapshotId1
@@ -708,7 +723,7 @@ public class ProcessorTasklet implements Tasklet {
     @Override
     public void provideDynamicMetrics(MetricDescriptor descriptor, MetricsCollectionContext mContext) {
         descriptor = descriptor.withTag(MetricTags.VERTEX, this.context.vertexName())
-                       .withTag(MetricTags.PROCESSOR_TYPE, this.processor.getClass().getSimpleName())
+                       .withTag(MetricTags.PROCESSOR_TYPE, unwrap(this.processor).getClass().getSimpleName())
                        .withTag(MetricTags.PROCESSOR, Integer.toString(this.context.globalProcessorIndex()));
 
         if (isSource) {

@@ -39,9 +39,17 @@ public class MulticastConfig implements TrustedInterfacesConfigurable<MulticastC
      */
     public static final boolean DEFAULT_ENABLED = false;
     /**
-     * Default group of multicast.
+     * Default IPv4 group of multicast.
      */
     public static final String DEFAULT_MULTICAST_GROUP = "224.2.2.3";
+    /**
+     * IPv6 multicast group (transient, link-local scope). It is not used by default.
+     * It can be set explicitly with {@link #setMulticastGroup(String)}, for example on macOS
+     * when the JVM uses the IPv6 stack. All members of the cluster must use the same group.
+     *
+     * @since 6.0
+     */
+    public static final String DEFAULT_MULTICAST_GROUP_IPV6 = "ff12::1";
     /**
      * Default value of port.
      */

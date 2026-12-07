@@ -26,7 +26,8 @@ import java.util.concurrent.CompletableFuture;
 
 import static com.hazelcast.test.archunit.BackupOperationShouldNotImplementMutatingOperation.notImplementMutatingOperation;
 import static com.hazelcast.test.archunit.CompletableFutureUsageCondition.useExplicitExecutorServiceInCFAsyncMethods;
-import static com.hazelcast.test.archunit.MatchersUsageCondition.notUseHamcrestMatchers;
+import static com.hazelcast.test.archunit.HamcrestMatchersUsageCondition.notUseHamcrestMatchers;
+import static com.hazelcast.test.archunit.UseConsistentNullabilityAnnotationCondition.useConsistentNullabilityAnnotation;
 import static com.hazelcast.test.archunit.MixTestAnnotationsCondition.notMixDifferentJUnitVersionsAnnotations;
 import static com.hazelcast.test.archunit.NotCreateInstanceWithNetworkCondition.notCreateInstanceWithNetwork;
 import static com.hazelcast.test.archunit.OperationShouldNotImplementReadonlyAndMutatingOperation.notImplementReadonlyAndMutatingOperation;
@@ -51,7 +52,7 @@ public final class ArchUnitRules {
     /**
      * ArchUnit rule checking that Hamcrest matchers are not mixed with AssertJ.
      */
-    public static final ArchRule MATCHERS_USAGE;
+    public static final ArchRule HAMCREST_MATCHERS_USAGE;
 
     /**
      * ArchUnit rule checking that JUnit4 and JUnit5 annotations are not mixed within the same tes
@@ -89,6 +90,9 @@ public final class ArchUnitRules {
      */
     public static final ArchRule COMPATIBILITY_CATEGORY_NOT_NIGHTLY_OR_SLOW;
 
+    /** @see UseConsistentNullabilityAnnotationCondition */
+    public static final ArchRule USE_ONLY_CONSISTENT_NULLABILITY_ANNOTATIONS;
+
     static {
         DescribedPredicate<JavaClass> isTestClass = simpleNameEndingWith("Test")
                 .or(simpleNameEndingWith("IT")
@@ -103,46 +107,59 @@ public final class ArchUnitRules {
                 .allowEmptyShould(true);
 
         COMPLETABLE_FUTURE_USED_ONLY_WITH_EXPLICIT_EXECUTOR = classes()
-                .should(useExplicitExecutorServiceInCFAsyncMethods());
+                .should(useExplicitExecutorServiceInCFAsyncMethods())
+                .allowEmptyShould(true);
 
-        MATCHERS_USAGE = classes()
+        HAMCREST_MATCHERS_USAGE = classes()
                 .that(isTestClass)
-                .should(notUseHamcrestMatchers());
+                .should(notUseHamcrestMatchers())
+                .allowEmptyShould(true);
 
         NO_JUNIT_MIXING = classes()
                 .that(isTestClass)
-                .should(notMixDifferentJUnitVersionsAnnotations());
+                .should(notMixDifferentJUnitVersionsAnnotations())
+                .allowEmptyShould(true);
 
         TESTS_HAVE_RUNNNERS = classes().that(isTestClass)
                 .and()
                 .doNotHaveModifier(JavaModifier.ABSTRACT)
-                .should(new TestsHaveRunnersCondition());
+                .should(new TestsHaveRunnersCondition())
+                .allowEmptyShould(true);
 
         OPERATIONS_SHOULD_NOTIMPL_BOTH_READONLY_AND_MUTATINGOPERATION = classes()
                 .that()
                 .areAssignableTo("com.hazelcast.spi.impl.operationservice.Operation")
-                .should(notImplementReadonlyAndMutatingOperation());
+                .should(notImplementReadonlyAndMutatingOperation())
+                .allowEmptyShould(true);
 
         BACKUP_OPERATIONS_SHOULD_NOTIMPL_MUTATINGOPERATION = classes()
                 .that()
                 .areAssignableTo("com.hazelcast.spi.impl.operationservice.Operation")
                 .and().haveSimpleNameContaining("Backup")
-                .should(notImplementMutatingOperation());
+                .should(notImplementMutatingOperation())
+                .allowEmptyShould(true);
 
         PUBLIC_API_CLASSES_EXPOSING_INTERNAL_IMPLEMENTATION = classes().that()
                 .resideOutsideOfPackages("..internal..", "..impl..", "..util..", "..test..")
                 .and().haveSimpleNameNotContaining("Impl")
                 .and(not(isTestClass))
                 .and().haveSimpleNameNotEndingWith("Util")
-                .should(new PublicApiClassesExposingInternalImplementationCondition());
+                .should(new PublicApiClassesExposingInternalImplementationCondition())
+                .allowEmptyShould(true);
 
         PARALLEL_JVM_TESTS_MUST_NOT_CREATE_HAZELCAST_INSTANCES_WITH_NETWORK = classes()
                 .that(hasParallelJvmTestTag())
-                .should(notCreateInstanceWithNetwork());
+                .should(notCreateInstanceWithNetwork())
+                .allowEmptyShould(true);
 
         COMPATIBILITY_CATEGORY_NOT_NIGHTLY_OR_SLOW =
                 classes()
-                .should(CategoryCompatibilityRule.compatibilityCategoryCompatibilityNotRunningNightlyOrSlow());
+                .should(CategoryCompatibilityRule.compatibilityCategoryCompatibilityNotRunningNightlyOrSlow())
+                .allowEmptyShould(true);
+
+        USE_ONLY_CONSISTENT_NULLABILITY_ANNOTATIONS = classes()
+                .should(useConsistentNullabilityAnnotation())
+                .allowEmptyShould(true);
     }
 
     private ArchUnitRules() {

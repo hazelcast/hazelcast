@@ -31,12 +31,17 @@
     <parent>
         <groupId>com.hazelcast.jet</groupId>
         <artifactId>hazelcast-jet-extensions</artifactId>
-        <version>5.7.0-SNAPSHOT</version>
+        <version>6.0.0-SNAPSHOT</version>
     </parent>
 
     <properties>
         <!-- needed for CheckStyle -->
         <main.basedir>${project.basedir}/../..</main.basedir>
+        <!--
+			Configure Surefire executions to execute shared archunit tests 
+			https://maven.apache.org/surefire/maven-surefire-plugin/test-mojo.html#dependenciesToScan
+		-->
+        <dependenciesToScan>${project.groupId}:hazelcast-archunit-rules</dependenciesToScan>
     </properties>
 
     <build>
@@ -88,7 +93,7 @@
                     </execution>
                     <execution>
                         <id>jar-with-dependencies</id>
-                        <phase>package</phase>
+                        <phase>${shade.jar-with-dependencies.phase}</phase>
                         <goals>
                             <goal>shade</goal>
                         </goals>
@@ -129,7 +134,7 @@
                         <ignoredUsedUndeclaredDependency>com.google.code.findbugs:*</ignoredUsedUndeclaredDependency>
                         <ignoredUsedUndeclaredDependency>com.tngtech.archunit:*</ignoredUsedUndeclaredDependency>
                         <ignoredUsedUndeclaredDependency>junit:*</ignoredUsedUndeclaredDependency>
-                        <ignoredUsedUndeclaredDependency>com.github.docker-java:*</ignoredUsedUndeclaredDependency>,
+                        <ignoredUsedUndeclaredDependency>com.github.docker-java:*</ignoredUsedUndeclaredDependency>
                     </ignoredUsedUndeclaredDependencies>
                 </configuration>
             </plugin>
@@ -198,11 +203,6 @@
         <dependency>
             <groupId>org.testcontainers</groupId>
             <artifactId>toxiproxy</artifactId>
-            <scope>test</scope>
-        </dependency>
-        <dependency>
-            <groupId>commons-codec</groupId>
-            <artifactId>commons-codec</artifactId>
             <scope>test</scope>
         </dependency>
     </dependencies>

@@ -39,7 +39,7 @@
 <hazelcast xmlns="http://www.hazelcast.com/schema/config"
            xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
            xsi:schemaLocation="http://www.hazelcast.com/schema/config
-           http://www.hazelcast.com/schema/config/hazelcast-config-5.7.xsd">
+           http://www.hazelcast.com/schema/config/hazelcast-config-6.0.xsd">
 
     <cluster-name>my-cluster</cluster-name>
     <license-key>HAZELCAST_ENTERPRISE_LICENSE_KEY</license-key>
@@ -243,6 +243,7 @@
             eviction policies work regardless of this setting.
         -->
         <per-entry-stats-enabled>false</per-entry-stats-enabled>
+        <oversized-entry-threshold-bytes>2048</oversized-entry-threshold-bytes>
 
         <cache-deserialized-values>ALWAYS</cache-deserialized-values>
         <!--
@@ -658,6 +659,17 @@
             <classes>
                 <class>com.hazelcast.examples.DummyType</class>
             </classes>
+            <zero-config-filter defaults-disabled="false">
+                <blacklist>
+                    <class>com.acme.app.BeanComparator</class>
+                </blacklist>
+                <whitelist>
+                    <class>example.Foo</class>
+                    <package>com.acme.app</package>
+                    <package>com.acme.app.subpkg</package>
+                    <prefix>com.acme.</prefix>
+                </whitelist>
+            </zero-config-filter>
         </compact-serialization>
     </serialization>
 

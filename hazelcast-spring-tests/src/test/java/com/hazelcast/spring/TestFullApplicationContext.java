@@ -138,6 +138,7 @@ import com.hazelcast.core.EntryListener;
 import com.hazelcast.core.HazelcastInstance;
 import com.hazelcast.crdt.pncounter.PNCounter;
 import com.hazelcast.flakeidgen.FlakeIdGenerator;
+import com.hazelcast.internal.serialization.impl.compact.CompactTestUtil;
 import com.hazelcast.jet.JetService;
 import com.hazelcast.jet.config.EdgeConfig;
 import com.hazelcast.jet.config.JetConfig;
@@ -358,6 +359,7 @@ public class TestFullApplicationContext {
         assertEquals(MetadataPolicy.OFF, testMapConfig.getMetadataPolicy());
         assertTrue(testMapConfig.isReadBackupData());
         assertEquals("ns1", testMapConfig.getUserCodeNamespace());
+        assertEquals(2048, testMapConfig.getOversizedEntryThresholdBytes());
         assertEquals(3, testMapConfig.getIndexConfigs().size());
         for (IndexConfig index : testMapConfig.getIndexConfigs()) {
             if ("name".equals(index.getAttributes().get(0))) {
@@ -1213,6 +1215,13 @@ public class TestFullApplicationContext {
         String compactSerializerClassName = DummyCompactSerializer.class.getName();
         assertThat(serializerClassNames)
                 .contains(compactSerializerClassName);
+
+        JavaSerializationFilterConfig expectedFilter = new JavaSerializationFilterConfig()
+                .setDefaultsDisabled(true)
+                .setBlacklist(new ClassFilter().addClasses("com.hz.ClassA").addPackages("com.hz.a").addPrefixes("com.hz.a.other."))
+                .setWhitelist(new ClassFilter().addClasses("com.hz.ClassB").addPackages("com.hz.b").addPrefixes("com.hazelcast"));
+
+        CompactTestUtil.assertZeroConfigFilter(config.getSerializationConfig(), expectedFilter);
     }
 
     @Test
@@ -1560,7 +1569,6 @@ public class TestFullApplicationContext {
         assertTrue(cpSubsystemConfig.isFailOnIndeterminateOperationState());
         assertFalse(cpSubsystemConfig.isPersistenceEnabled());
         assertEquals(new File("/custom-dir").getAbsolutePath(), cpSubsystemConfig.getBaseDir().getAbsolutePath());
-        assertEquals(-1, cpSubsystemConfig.getCPMemberPriority());
         RaftAlgorithmConfig raftAlgorithmConfig = cpSubsystemConfig.getRaftAlgorithmConfig();
         assertEquals(500, raftAlgorithmConfig.getLeaderElectionTimeoutInMillis());
         assertEquals(100, raftAlgorithmConfig.getLeaderHeartbeatPeriodInMillis());
@@ -1587,7 +1595,7 @@ public class TestFullApplicationContext {
         CPMapConfig mapConfig1 = cpSubsystemConfig.findCPMapConfig("map1");
         assertNotNull(mapConfig1);
         assertEquals(50, mapConfig1.getMaxSizeMb());
-        assertTrue(mapConfig1.isPurgeEnabled());
+        assertFalse(mapConfig1.isPurgeEnabled());
 
         CPMapConfig mapConfig2 = cpSubsystemConfig.findCPMapConfig("map2");
         assertNotNull(mapConfig2);
@@ -1597,8 +1605,7 @@ public class TestFullApplicationContext {
         CPMapConfig mapConfig3 = cpSubsystemConfig.findCPMapConfig("map3");
         assertNotNull(mapConfig3);
         assertEquals(100, mapConfig3.getMaxSizeMb());
-        assertTrue(cpSubsystemConfig.isAutoStepDownWhenLeader());
-        assertTrue(mapConfig3.isPurgeEnabled());
+        assertFalse(mapConfig3.isPurgeEnabled());
     }
 
     @Test

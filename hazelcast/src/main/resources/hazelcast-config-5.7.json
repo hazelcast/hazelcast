@@ -3448,6 +3448,10 @@
                   }
                 }
               }
+            },
+            "zero-config-filter": {
+              "$ref": "#/definitions/JavaSerializationFilter",
+              "description": "Configure blacklisting and whitelisting for restricting zero-config compact serialization."
             }
           }
         }

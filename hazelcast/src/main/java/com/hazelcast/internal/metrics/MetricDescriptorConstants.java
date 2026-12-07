@@ -216,6 +216,9 @@ public final class MetricDescriptorConstants {
     public static final String MAP_METRIC_VALUES_COUNT = "valuesCount";
     public static final String MAP_METRIC_ENTRYSET_COUNT = "entrySetCount";
     public static final String MAP_METRIC_QUERY_LIMITER_HIT_COUNT = "queryLimiterHitCount";
+    public static final String MAP_METRIC_OVERSIZED_ENTRIES_SEEN = "oversizedEntriesSeen";
+    public static final String MAP_METRIC_LAST_OVERSIZED_ENTRY_SIZE = "lastOversizedEntrySize";
+    public static final String MAP_METRIC_LAST_OVERSIZED_ENTRY_TIME = "lastOversizedEntryTime";
     public static final String MAP_METRIC_CREATION_TIME = "creationTime";
     public static final String MAP_METRIC_OWNED_ENTRY_COUNT = "ownedEntryCount";
     public static final String MAP_METRIC_BACKUP_ENTRY_COUNT = "backupEntryCount";
@@ -281,6 +284,7 @@ public final class MetricDescriptorConstants {
     public static final String MEMORY_METRIC_FREE_NATIVE = "freeNative";
     public static final String MEMORY_METRIC_MAX_METADATA = "maxMetadata";
     public static final String MEMORY_METRIC_USED_METADATA = "usedMetadata";
+    public static final String MEMORY_METRIC_POOLED_BUDDY_MERGES = "pooled.buddyMerges";
     // ===[/MEMORY]=====================================================
 
     // ===[MEMORY MANAGER]==============================================

@@ -9,19 +9,39 @@ jobs:
   create-tag:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
-      - name: Create Tag
+      - name: Create or update release tag
         run: |
-          BRANCH_NAME="${GITHUB_REF_NAME}"
-          TAG_NAME="${BRANCH_NAME#tag-}"          
-          git tag --force $TAG_NAME
-          git push origin --force $TAG_NAME
-          git push origin --delete $BRANCH_NAME
-      - uses: 8398a7/action-slack@77eaa4f1c608a7d68b38af4e3f739dcd8cba273e # v3.19.0
+          TAG_NAME="${GITHUB_REF_NAME#tag-}"
+
+          # First try to create the release tag with `POST` as release tags
+          # normally should not exist prior. If that fails, only then attempt to `PATCH`
+          # existing release tag (useful in `sandbox` or when a post fix is applied and
+          # tag needs refreshing)
+          gh api \
+            --method POST \
+            repos/${GITHUB_REPOSITORY}/git/refs \
+            -f ref=refs/tags/${TAG_NAME} \
+            -f sha=${GITHUB_SHA} || \
+          gh api \
+            --method PATCH \
+            repos/${GITHUB_REPOSITORY}/git/refs/tags/${TAG_NAME} \
+            -f sha=${GITHUB_SHA} \
+            -F force=true
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Delete temp `tag-v*` branch
+        if: always()
+        run: |
+          gh api \
+            --method DELETE \
+            repos/${GITHUB_REPOSITORY}/git/refs/heads/${GITHUB_REF_NAME}
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - uses: hazelcast/docker-actions/slack-notification@master
         if: failure()
         with:
-            fields: repo,message,author,action,eventName,workflow,job,pullRequest
-            status: failure
-            channel: "#monorepo-notifications"
-        env:
-            SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_MONOREPO }}
+          slack-webhook-url: ${{ secrets.SLACK_WEBHOOK_MONOREPO }}
+          slack-channel: ${{ vars.MONOREPO_SLACK_CHANNEL }}
+          status: failure

@@ -94,6 +94,7 @@ import com.hazelcast.config.vector.VectorCollectionConfig;
 import com.hazelcast.config.vector.VectorIndexConfig;
 import com.hazelcast.instance.ProtocolType;
 import com.hazelcast.internal.config.AliasedDiscoveryConfigUtils;
+import com.hazelcast.internal.config.SensitiveDataMasker;
 import com.hazelcast.internal.namespace.ResourceDefinition;
 import com.hazelcast.internal.util.CollectionUtil;
 import com.hazelcast.memory.Capacity;
@@ -114,7 +115,6 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 import static com.hazelcast.config.ConfigAccessor.getActiveMemberNetworkConfig;
-import static com.hazelcast.config.ConfigXmlGenerator.MASK_FOR_SENSITIVE_DATA;
 import static com.hazelcast.config.ConfigXmlGenerator.endpointConfigElementName;
 import static com.hazelcast.internal.config.AliasedDiscoveryConfigUtils.aliasedDiscoveryConfigsFrom;
 import static com.hazelcast.internal.config.ConfigSections.LICENSE_KEY;
@@ -132,11 +132,8 @@ import static java.lang.Boolean.TRUE;
 public class DynamicConfigYamlGenerator {
 
     private static final int INDENT = 2;
-    private static final boolean DEFAULT_MASK_SENSITIVE_FIELDS = false;
-    private static volatile boolean maskSensitiveFields = DEFAULT_MASK_SENSITIVE_FIELDS;
 
     public String generate(Config config, boolean maskSensitiveFields) {
-        DynamicConfigYamlGenerator.maskSensitiveFields = maskSensitiveFields;
         Map<String, Object> document = new LinkedHashMap<>();
         Map<String, Object> root = new LinkedHashMap<>();
         document.put("hazelcast", root);
@@ -175,20 +172,34 @@ public class DynamicConfigYamlGenerator {
         splitBrainProtectionConfigsGenerator(root, config);
         vectorCollectionYamlGenerator(root, config);
 
-        // Reset maskSensitiveFields to default
-        DynamicConfigYamlGenerator.maskSensitiveFields = DEFAULT_MASK_SENSITIVE_FIELDS;
-
         DumpSettings dumpSettings = DumpSettings.builder()
                 .setDefaultFlowStyle(FlowStyle.BLOCK)
                 .setIndicatorIndent(INDENT - 2)
                 .setIndent(INDENT)
                 .build();
         Dump dump = new Dump(dumpSettings);
-        return dump.dumpToString(document);
+        return dump.dumpToString(maskSensitiveFields ? maskValues("hazelcast", document) : document);
+    }
+
+    private static Object maskValues(String key, Object value) {
+        if (value instanceof String string) {
+            return SensitiveDataMasker.mask(key, string);
+        }
+        if (value instanceof Map<?, ?> map) {
+            Map<Object, Object> masked = new LinkedHashMap<>();
+            map.forEach((k, v) -> masked.put(k, maskValues(String.valueOf(k), v)));
+            return masked;
+        }
+        if (value instanceof Collection<?> collection) {
+            List<Object> masked = new ArrayList<>();
+            collection.forEach(v -> masked.add(maskValues(key, v)));
+            return masked;
+        }
+        return value;
     }
 
     public static void licenseKeyYamlGenerator(Map<String, Object> parent, Config config) {
-        addNonNullToMap(parent, LICENSE_KEY.getName(), getOrMaskValue(config.getLicenseKey()));
+        addNonNullToMap(parent, LICENSE_KEY.getName(), config.getLicenseKey());
     }
 
     @SuppressWarnings("checkstyle:MethodLength")
@@ -211,6 +222,8 @@ public class DynamicConfigYamlGenerator {
                     subConfigAsObject.isStatisticsEnabled());
             addNonNullToMap(subConfigAsMap, "per-entry-stats-enabled",
                     subConfigAsObject.isPerEntryStatsEnabled());
+            addNonNullToMap(subConfigAsMap, "oversized-entry-threshold-bytes",
+                    subConfigAsObject.getOversizedEntryThresholdBytes());
             addNonNullToMap(subConfigAsMap, "cache-deserialized-values",
                     cacheDeserializedValues);
             addNonNullToMap(subConfigAsMap, "backup-count",
@@ -909,16 +922,7 @@ public class DynamicConfigYamlGenerator {
             child.put("factory-class-name", factoryClassName);
         }
 
-        Properties props = sslConfig.getProperties();
-
-        if (maskSensitiveFields && props.containsKey("trustStorePassword")) {
-            props.setProperty("trustStorePassword", MASK_FOR_SENSITIVE_DATA);
-        }
-
-        if (maskSensitiveFields && props.containsKey("keyStorePassword")) {
-            props.setProperty("keyStorePassword", MASK_FOR_SENSITIVE_DATA);
-        }
-        addNonNullToMap(child, "properties", props);
+        addNonNullToMap(child, "properties", sslConfig.getProperties());
 
         parent.put("ssl", child);
     }
@@ -955,8 +959,8 @@ public class DynamicConfigYamlGenerator {
         Map<String, Object> child = new LinkedHashMap<>();
         child.put("enabled", sec.isEnabled());
         addNonNullToMap(child, "algorithm", sec.getAlgorithm());
-        addNonNullToMap(child, "salt", getOrMaskValue(sec.getSalt()));
-        addNonNullToMap(child, "password", getOrMaskValue(sec.getPassword()));
+        addNonNullToMap(child, "salt", sec.getSalt());
+        addNonNullToMap(child, "password", sec.getPassword());
         addNonNullToMap(child, "iteration-count", sec.getIterationCount());
         parent.put("symmetric-encryption", child);
     }
@@ -1094,21 +1098,9 @@ public class DynamicConfigYamlGenerator {
             return Collections.emptyMap();
         }
         Map<String, Object> classFilterMap = new LinkedHashMap<>();
-        List<String> packagesAsList = new ArrayList<>();
-        List<String> classesAsList = new ArrayList<>();
-        List<String> prefixesAsList = new ArrayList<>();
-        for (String p : classFilter.getPackages()) {
-            packagesAsList.add(p);
-        }
-        for (String c : classFilter.getClasses()) {
-            classesAsList.add(c);
-        }
-        for (String p : classFilter.getPrefixes()) {
-            prefixesAsList.add(p);
-        }
-        classFilterMap.put("package", packagesAsList);
-        classFilterMap.put("class", classesAsList);
-        classFilterMap.put("prefix", prefixesAsList);
+        classFilterMap.put("package", new ArrayList<>(classFilter.getPackages()));
+        classFilterMap.put("class", new ArrayList<>(classFilter.getClasses()));
+        classFilterMap.put("prefix", new ArrayList<>(classFilter.getPrefixes()));
         return classFilterMap;
     }
 
@@ -1286,8 +1278,8 @@ public class DynamicConfigYamlGenerator {
 
             addNonNullToMap(wanBatchPublisherConfigAsMap, "cluster-name",
                     wanBatchPublisherConfig.getClusterName());
-             addNonNullToMap(wanBatchPublisherConfigAsMap, "publisher-id",
-                     wanBatchPublisherConfig.getPublisherId());
+            addNonNullToMap(wanBatchPublisherConfigAsMap, "publisher-id",
+                    wanBatchPublisherConfig.getPublisherId());
             addNonNullToMap(wanBatchPublisherConfigAsMap, "batch-size",
                     wanBatchPublisherConfig.getBatchSize());
             addNonNullToMap(wanBatchPublisherConfigAsMap, "batch-max-delay-millis",
@@ -1978,9 +1970,5 @@ public class DynamicConfigYamlGenerator {
         if (value != null) {
             map.put(key, value);
         }
-    }
-
-    private static String getOrMaskValue(String value) {
-        return maskSensitiveFields ? MASK_FOR_SENSITIVE_DATA : value;
     }
 }

@@ -52,6 +52,8 @@ import com.hazelcast.test.OverridePropertyRule;
 import com.hazelcast.version.Version;
 import org.junit.After;
 import org.junit.ClassRule;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.util.SetSystemProperty;
 import org.junit.rules.Timeout;
 
 import javax.annotation.Nonnull;
@@ -76,7 +78,7 @@ import java.util.stream.Collectors;
 import static com.hazelcast.jet.Util.idToString;
 import static com.hazelcast.jet.core.JobStatus.RUNNING;
 import static com.hazelcast.jet.impl.JetServiceBackend.SERVICE_NAME;
-import static com.hazelcast.jet.impl.util.ExceptionUtil.rethrow;
+import static com.hazelcast.jet.impl.util.JetExceptionUtil.rethrow;
 import static java.util.Objects.requireNonNull;
 import static java.util.concurrent.TimeUnit.NANOSECONDS;
 import static java.util.stream.Collectors.joining;
@@ -88,6 +90,8 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
+@SetSystemProperty(key = "hz.jet.enabled", value = "true")
+@org.junit.jupiter.api.Timeout(value = 15, unit = TimeUnit.MINUTES)
 public abstract class JetTestSupport extends HazelcastTestSupport {
 
     public static final InternalSerializationService TEST_SS = new DefaultSerializationServiceBuilder().build();
@@ -110,6 +114,7 @@ public abstract class JetTestSupport extends HazelcastTestSupport {
     private TestHazelcastFactory instanceFactory;
 
     @After
+    @AfterEach
     public void shutdownFactory() throws Exception {
         if (instanceFactory != null) {
             Map<Long, String> leakedClassloaders = shutdownJobsAndGetLeakedClassLoaders();
@@ -298,7 +303,12 @@ public abstract class JetTestSupport extends HazelcastTestSupport {
         return new Watermark(timestamp, key);
     }
 
-    public void waitForFirstSnapshot(JobRepository jr, long jobId, int timeoutSeconds, boolean allowEmptySnapshot) {
+    public static void waitForFirstSnapshot(HazelcastInstance instance, Job job) {
+        JobRepository jobRepository = new JobRepository(instance);
+        waitForFirstSnapshot(jobRepository, job.getId(), 60, false);
+    }
+
+    public static void waitForFirstSnapshot(JobRepository jr, long jobId, int timeoutSeconds, boolean allowEmptySnapshot) {
         long[] snapshotId = {-1};
         assertTrueEventually(() -> {
             JobExecutionRecord record = jr.getJobExecutionRecord(jobId);

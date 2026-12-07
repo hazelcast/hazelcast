@@ -16,9 +16,9 @@
 
 package com.hazelcast.internal.serialization.impl;
 
+import com.hazelcast.config.ClassFilter;
 import com.hazelcast.config.CompactSerializationConfig;
 import com.hazelcast.config.GlobalSerializerConfig;
-import com.hazelcast.config.JavaSerializationFilterConfig;
 import com.hazelcast.config.SerializationConfig;
 import com.hazelcast.core.HazelcastInstance;
 import com.hazelcast.core.HazelcastInstanceAware;
@@ -26,6 +26,7 @@ import com.hazelcast.core.ManagedContext;
 import com.hazelcast.instance.BuildInfoProvider;
 import com.hazelcast.internal.memory.GlobalMemoryAccessorRegistry;
 import com.hazelcast.internal.nio.ClassLoaderUtil;
+import com.hazelcast.internal.nio.Packet;
 import com.hazelcast.internal.serialization.InputOutputFactory;
 import com.hazelcast.internal.serialization.InternalSerializationService;
 import com.hazelcast.internal.serialization.SerializationClassNameFilter;
@@ -33,6 +34,7 @@ import com.hazelcast.internal.serialization.SerializationServiceBuilder;
 import com.hazelcast.internal.serialization.impl.bufferpool.BufferPoolFactoryImpl;
 import com.hazelcast.internal.serialization.impl.compact.SchemaService;
 import com.hazelcast.internal.util.StringUtil;
+import com.hazelcast.jet.impl.connector.DataSourceFromJdbcUrl;
 import com.hazelcast.nio.serialization.ClassDefinition;
 import com.hazelcast.nio.serialization.ClassNameFilter;
 import com.hazelcast.nio.serialization.DataSerializableFactory;
@@ -42,6 +44,7 @@ import com.hazelcast.nio.serialization.Serializer;
 import com.hazelcast.nio.serialization.SerializerHook;
 import com.hazelcast.partition.PartitioningStrategy;
 import com.hazelcast.spi.properties.ClusterProperty;
+import com.hazelcast.spi.properties.HazelcastProperties;
 
 import java.nio.ByteOrder;
 import java.util.HashMap;
@@ -86,6 +89,7 @@ public class DefaultSerializationServiceBuilder implements SerializationServiceB
     protected boolean isCompatibility;
     protected boolean versionedSerializationEnabled;
     protected ClusterVersionAware clusterVersionAware;
+    protected HazelcastProperties properties;
 
     @Override
     public SerializationServiceBuilder setVersion(byte version) {
@@ -126,9 +130,14 @@ public class DefaultSerializationServiceBuilder implements SerializationServiceB
         enableSharedObject = config.isEnableSharedObject();
         allowUnsafe = config.isAllowUnsafe();
         allowOverrideDefaultSerializers = config.isAllowOverrideDefaultSerializers();
-        JavaSerializationFilterConfig filterConfig = config.getJavaSerializationFilterConfig();
-        classNameSerializationFilter = filterConfig == null ? null : new SerializationClassNameFilter(filterConfig);
+        classNameSerializationFilter = new SerializationClassNameFilter(config.getJavaSerializationFilterConfig());
         compactSerializationConfig = config.getCompactSerializationConfig();
+        return this;
+    }
+
+    @Override
+    public SerializationServiceBuilder setProperties(HazelcastProperties properties) {
+        this.properties = properties;
         return this;
     }
 
@@ -246,6 +255,7 @@ public class DefaultSerializationServiceBuilder implements SerializationServiceB
     @Override
     public InternalSerializationService build() {
         initVersions();
+
         if (config != null) {
             addConfigDataSerializableFactories(dataSerializableFactories, config, classLoader);
             addConfigPortableFactories(portableFactories, config, classLoader);
@@ -323,6 +333,10 @@ public class DefaultSerializationServiceBuilder implements SerializationServiceB
                     .withVersionedSerializationEnabled(versionedSerializationEnabled)
                     .withSchemaService(schemaService)
                     .withCompatibility(isCompatibility)
+                    .withReflectiveCompactSerializationRestrictions(new ExtraReflectiveCompactSerializationRestrictions(
+                           null, null, createReflectiveCompactSerializerDefaultBlockList()
+                    ))
+                    .withProperties(properties)
                     .build();
                 serializationServiceV1.registerClassDefinitions(classDefinitions);
                 return serializationServiceV1;
@@ -331,6 +345,34 @@ public class DefaultSerializationServiceBuilder implements SerializationServiceB
             default:
                 throw new IllegalArgumentException("Serialization version is not supported!");
         }
+    }
+
+    protected ClassFilter createReflectiveCompactSerializerDefaultBlockList() {
+        ClassFilter blockList = new ClassFilter();
+        blockList.addPrefixes(
+                // https://hazelcast.atlassian.net/browse/CTT-1202
+                "com.hazelcast.instance.impl",
+                "com.hazelcast.shaded",
+                // https://hazelcast.atlassian.net/browse/CTT-1204
+                "org.springframework.beans",
+                "org.apache.logging.log4j"
+        );
+        blockList.addPackages(
+                // https://hazelcast.atlassian.net/browse/CTT-1202
+                "com.hazelcast.client.impl.clientside",
+                "com.hazelcast.osgi.impl",
+                "org.jctools.queues"
+        );
+        blockList.addClasses(
+                HeapData.class.getName(),
+                Packet.class.getName(),
+                UnsafeObjectDataInput.class.getName(),
+                "com.hazelcast.kubernetes.KubernetesConfig$DefaultFileContentsReader",
+                "org.agrona.concurrent.status.AtomicCounter",
+                // https://hazelcast.atlassian.net/browse/CTT-1204
+                DataSourceFromJdbcUrl.class.getName()
+        );
+        return blockList;
     }
 
     private void registerSerializerHooks(InternalSerializationService ss) {

@@ -21,7 +21,7 @@
        xsi:schemaLocation="http://www.springframework.org/schema/beans
         http://www.springframework.org/schema/beans/spring-beans.xsd
         http://www.hazelcast.com/schema/spring
-        http://www.hazelcast.com/schema/spring/hazelcast-spring-5.7.xsd">
+        http://www.hazelcast.com/schema/spring/hazelcast-spring-6.0.xsd">
 
     <bean class="org.springframework.beans.factory.config.PropertyPlaceholderConfigurer"
           p:systemPropertiesModeName="SYSTEM_PROPERTIES_MODE_OVERRIDE">
@@ -349,7 +349,8 @@
                     backup-count="2"
                     read-backup-data="true"
                     in-memory-format="BINARY"
-                    metadata-policy="OFF">
+                    metadata-policy="OFF"
+                    oversized-entry-threshold-bytes="2048">
                 <hz:eviction size="0" eviction-policy="NONE"/>
                 <hz:map-store enabled="true"
                               class-name="com.hazelcast.spring.DummyStore"
@@ -678,6 +679,18 @@
                     <hz:classes>
                         <hz:class>com.hazelcast.spring.serialization.DummyReflectiveSerializable</hz:class>
                     </hz:classes>
+                    <hz:zero-config-filter defaults-disabled="true">
+                        <hz:blacklist>
+                            <hz:class>com.hz.ClassA</hz:class>
+                            <hz:package>com.hz.a</hz:package>
+                            <hz:prefix>com.hz.a.other.</hz:prefix>
+                        </hz:blacklist>
+                        <hz:whitelist>
+                            <hz:class>com.hz.ClassB</hz:class>
+                            <hz:package>com.hz.b</hz:package>
+                            <hz:prefix>com.hazelcast</hz:prefix>
+                        </hz:whitelist>
+                    </hz:zero-config-filter>
                 </hz:compact-serialization>
             </hz:serialization>
 
@@ -1074,8 +1087,6 @@
                 <hz:persistence-enabled>false</hz:persistence-enabled>
                 <hz:base-dir>/custom-dir</hz:base-dir>
                 <hz:data-load-timeout-seconds>30</hz:data-load-timeout-seconds>
-                <hz:cp-member-priority>-1</hz:cp-member-priority>
-                <hz:auto-step-down-when-leader>true</hz:auto-step-down-when-leader>
                 <hz:raft-algorithm>
                     <hz:leader-election-timeout-in-millis>500</hz:leader-election-timeout-in-millis>
                     <hz:leader-heartbeat-period-in-millis>100</hz:leader-heartbeat-period-in-millis>
@@ -1111,16 +1122,13 @@
                     <hz:map>
                         <hz:name>map1</hz:name>
                         <hz:max-size-mb>50</hz:max-size-mb>
-                        <hz:purge-enabled>true</hz:purge-enabled>
                     </hz:map>
                     <hz:map>
                         <hz:name>map2</hz:name>
                         <hz:max-size-mb>75</hz:max-size-mb>
-                        <hz:purge-enabled>false</hz:purge-enabled>
                     </hz:map>
                     <hz:map>
                         <hz:name>map3</hz:name>
-                        <hz:purge-enabled>true</hz:purge-enabled>
                     </hz:map>
                 </hz:maps>
             </hz:cp-subsystem>

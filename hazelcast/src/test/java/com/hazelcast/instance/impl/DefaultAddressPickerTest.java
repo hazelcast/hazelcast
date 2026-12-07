@@ -46,41 +46,39 @@ import java.net.Inet4Address;
 import java.net.Inet6Address;
 import java.net.InetAddress;
 import java.net.NetworkInterface;
+import java.net.ServerSocket;
 import java.net.SocketException;
 import java.net.UnknownHostException;
 import java.util.Enumeration;
 
-import static com.hazelcast.instance.impl.DefaultAddressPicker.PREFER_IPV4_STACK;
-import static com.hazelcast.instance.impl.DefaultAddressPicker.PREFER_IPV6_ADDRESSES;
 import static com.hazelcast.instance.impl.DelegatingAddressPickerTest.assertAddressBetweenPorts;
 import static com.hazelcast.internal.util.AddressUtil.getAddressHolder;
 import static com.hazelcast.test.OverridePropertyRule.clear;
-import static com.hazelcast.test.OverridePropertyRule.set;
 import static java.net.InetAddress.getByName;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
-import static org.junit.Assert.assertThrows;
 import static org.junit.Assume.assumeNotNull;
 
 @RunWith(HazelcastSerialClassRunner.class)
 @Category({QuickTest.class})
 public class DefaultAddressPickerTest {
 
+    private static final ILogger LOGGER = Logger.getLogger(DefaultAddressPickerTest.class);
+
     private static final String PUBLIC_HOST = "www.hazelcast.org";
     private static final String HAZELCAST_LOCAL_ADDRESS_PROP = "hazelcast.local.localAddress";
+    private static final JavaIPvXProperties JAVA_NET_PROPS = new JavaIPvXProperties(false, false);
 
     @ClassRule
     public static ChangeLoggingRule changeLoggingRule = new ChangeLoggingRule("log4j2-trace-default-address-picker.xml");
 
     @Rule
     public final OverridePropertyRule ruleSysPropHazelcastLocalAddress = clear(HAZELCAST_LOCAL_ADDRESS_PROP);
-    @Rule
-    public final OverridePropertyRule ruleSysPropPreferIpv4Stack = set(PREFER_IPV4_STACK, "false");
-    @Rule
-    public final OverridePropertyRule ruleSysPropPreferIpv6Addresses = clear(PREFER_IPV6_ADDRESSES);
+
     @Rule
     public TemporaryFolder tempFolder = new TemporaryFolder();
 
@@ -96,7 +94,7 @@ public class DefaultAddressPickerTest {
             loopback = getByName("127.0.0.1");
             publicAddress = getByName(PUBLIC_HOST);
         } catch (UnknownHostException e) {
-            e.printStackTrace();
+            LOGGER.warning("Couldn't find host", e);
         }
         assumeNotNull(loopback, publicAddress);
     }
@@ -195,12 +193,20 @@ public class DefaultAddressPickerTest {
         testBindAddress(address);
     }
 
+    private DefaultAddressPicker createAddressPicker() {
+        return new DefaultAddressPicker(config, logger, JAVA_NET_PROPS);
+    }
+
     private void testBindAddress(InetAddress address) throws Exception {
-        addressPicker = new DefaultAddressPicker(config, logger);
+        addressPicker = createAddressPicker();
         addressPicker.pickAddress();
 
         int port = config.getNetworkConfig().getPort();
-        assertEquals(new Address(address, port), addressPicker.getBindAddress(null));
+        if (config.getNetworkConfig().isPortAutoIncrement()) {
+            assertEquals(address, addressPicker.getBindAddress(null).getInetAddress());
+        } else {
+            assertEquals(new Address(address, port), addressPicker.getBindAddress(null));
+        }
         assertEquals(addressPicker.getBindAddress(null), addressPicker.getPublicAddress(null));
     }
 
@@ -209,13 +215,15 @@ public class DefaultAddressPickerTest {
         config.setProperty(HAZELCAST_LOCAL_ADDRESS_PROP, loopback.getHostAddress());
         config.getNetworkConfig().setPort(0);
 
-        addressPicker = new DefaultAddressPicker(config, logger);
+        addressPicker = createAddressPicker();
         addressPicker.pickAddress();
 
-        int port = addressPicker.getServerSocketChannel(null).socket().getLocalPort();
+        try (ServerSocket socket = addressPicker.getServerSocketChannel(null).socket()) {
+            int port = socket.getLocalPort();
 
-        assertEquals(new Address(loopback, port), addressPicker.getBindAddress(null));
-        assertEquals(addressPicker.getBindAddress(null), addressPicker.getPublicAddress(null));
+            assertEquals(new Address(loopback, port), addressPicker.getBindAddress(null));
+            assertEquals(addressPicker.getBindAddress(null), addressPicker.getPublicAddress(null));
+        }
     }
 
     @Test
@@ -224,7 +232,7 @@ public class DefaultAddressPickerTest {
         config.getNetworkConfig().setPort(port);
         config.getNetworkConfig().setPortAutoIncrement(false);
 
-        addressPicker = new DefaultAddressPicker(config, logger);
+        addressPicker = createAddressPicker();
         addressPicker.pickAddress();
 
         try {
@@ -241,7 +249,7 @@ public class DefaultAddressPickerTest {
         config.getNetworkConfig().setPort(port);
         config.getNetworkConfig().setPortAutoIncrement(true);
 
-        addressPicker = new DefaultAddressPicker(config, logger);
+        addressPicker = createAddressPicker();
         addressPicker.pickAddress();
 
         new DefaultAddressPicker(config, logger).pickAddress();
@@ -270,7 +278,7 @@ public class DefaultAddressPickerTest {
     private void testPublicAddress(String host, int port) throws Exception {
         NetworkConfig networkConfig = config.getNetworkConfig();
         networkConfig.setPublicAddress(port < 0 ? host : (host + ":" + port));
-        addressPicker = new DefaultAddressPicker(config, logger);
+        addressPicker = createAddressPicker();
         addressPicker.pickAddress();
 
         if (port < 0) {
@@ -289,7 +297,7 @@ public class DefaultAddressPickerTest {
         int port = 6789;
         config.setProperty("hazelcast.local.publicAddress", host + ":" + port);
 
-        addressPicker = new DefaultAddressPicker(config, logger);
+        addressPicker = createAddressPicker();
         addressPicker.pickAddress();
 
         assertEquals(new Address(host, port), addressPicker.getPublicAddress(null));
@@ -300,7 +308,7 @@ public class DefaultAddressPickerTest {
     public void testPublicAddress_whenBlankViaProperty() {
         config.setProperty("hazelcast.local.publicAddress", " ");
 
-        addressPicker = new DefaultAddressPicker(config, logger);
+        addressPicker = createAddressPicker();
         assertThrows(IllegalArgumentException.class, () -> addressPicker.pickAddress());
     }
 
@@ -308,7 +316,7 @@ public class DefaultAddressPickerTest {
     public void testPublicAddress_withInvalidAddress() {
         config.getNetworkConfig().setPublicAddress("invalid");
 
-        addressPicker = new DefaultAddressPicker(config, logger);
+        addressPicker = createAddressPicker();
         assertThrows(UnknownHostException.class, () -> addressPicker.pickAddress());
     }
 
@@ -316,7 +324,7 @@ public class DefaultAddressPickerTest {
     public void testPublicAddress_withBlankAddress() {
         config.getNetworkConfig().setPublicAddress(" ");
 
-        addressPicker = new DefaultAddressPicker(config, logger);
+        addressPicker = createAddressPicker();
         assertThrows(IllegalArgumentException.class, () -> addressPicker.pickAddress());
     }
 
@@ -324,11 +332,9 @@ public class DefaultAddressPickerTest {
     public void testBindAddress_withIPv6Address() throws Exception {
         assumeNotNull(findIPv6NonLoopbackInterface());
 
-        System.setProperty(DefaultAddressPicker.PREFER_IPV4_STACK, "false");
-        System.setProperty(DefaultAddressPicker.PREFER_IPV6_ADDRESSES, "true");
         config.setProperty(ClusterProperty.PREFER_IPv4_STACK.getName(), "false");
 
-        addressPicker = new DefaultAddressPicker(config, logger);
+        addressPicker = new DefaultAddressPicker(config, logger, new JavaIPvXProperties(false, true));
         addressPicker.pickAddress();
 
         Address bindAddress = addressPicker.getBindAddress(null);
@@ -350,6 +356,7 @@ public class DefaultAddressPickerTest {
         AddressDefinition addressDefinitionOtherInetAddress = new AddressDefinition("localhost", 5701, otherInetAddress);
 
         // InterfaceDefinition.equals()
+        //noinspection EqualsWithItself
         assertEquals(interfaceDefinition, interfaceDefinition);
         assertEquals(interfaceDefinition, interfaceDefinitionSameAttributes);
 
@@ -367,6 +374,7 @@ public class DefaultAddressPickerTest {
         assertNotEquals(interfaceDefinition.hashCode(), interfaceDefinitionOtherAddress.hashCode());
 
         // AddressDefinition.equals()
+        //noinspection EqualsWithItself
         assertEquals(addressDefinition, addressDefinition);
         assertEquals(addressDefinition, addressDefinitionSameAttributes);
 
@@ -418,7 +426,6 @@ public class DefaultAddressPickerTest {
     }
 
     static InetAddress findIPv6NonLoopbackInterface() {
-        System.setProperty(DefaultAddressPicker.PREFER_IPV6_ADDRESSES, "true");
         return findNonLoopbackInterface(false, true);
     }
 
@@ -444,7 +451,7 @@ public class DefaultAddressPickerTest {
             }
 
         } catch (SocketException e) {
-            e.printStackTrace();
+            LOGGER.warning("Could not find any non-loopback network interfaces", e);
         }
         return null;
     }

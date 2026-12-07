@@ -22,7 +22,7 @@
        xsi:schemaLocation="http://www.springframework.org/schema/beans
         http://www.springframework.org/schema/beans/spring-beans.xsd
         http://www.hazelcast.com/schema/spring
-        http://www.hazelcast.com/schema/spring/hazelcast-spring-5.7.xsd">
+        http://www.hazelcast.com/schema/spring/hazelcast-spring-6.0.xsd">
 
     <bean class="org.springframework.beans.factory.config.PropertyPlaceholderConfigurer"
           p:systemPropertiesModeName="SYSTEM_PROPERTIES_MODE_OVERRIDE">
@@ -659,6 +659,18 @@
                 <hz:classes>
                     <hz:class>com.hazelcast.spring.serialization.DummyReflectiveSerializable</hz:class>
                 </hz:classes>
+                <hz:zero-config-filter defaults-disabled="true">
+                    <hz:blacklist>
+                        <hz:class>com.hz.ClassA</hz:class>
+                        <hz:package>com.hz.a</hz:package>
+                        <hz:prefix>com.hz.a.other.</hz:prefix>
+                    </hz:blacklist>
+                    <hz:whitelist>
+                        <hz:class>com.hz.ClassB</hz:class>
+                        <hz:package>com.hz.b</hz:package>
+                        <hz:prefix>com.hazelcast</hz:prefix>
+                    </hz:whitelist>
+                </hz:zero-config-filter>
             </hz:compact-serialization>
         </hz:serialization>
     </hz:client>

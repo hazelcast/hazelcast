@@ -23,7 +23,7 @@
   the directory where you start your Hazelcast member.
 
   To learn how to configure Hazelcast, please see the schema at
-  http://www.hazelcast.com/schema/config/hazelcast-config-5.7.xsd
+  http://www.hazelcast.com/schema/config/hazelcast-config-6.0.xsd
   or the Reference Manual at https://docs.hazelcast.com/
 -->
 
@@ -31,7 +31,7 @@
 <hazelcast xmlns="http://www.hazelcast.com/schema/config"
            xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
            xsi:schemaLocation="http://www.hazelcast.com/schema/config
-           http://www.hazelcast.com/schema/config/hazelcast-config-5.7.xsd">
+           http://www.hazelcast.com/schema/config/hazelcast-config-6.0.xsd">
 
     <!--
         You can use the <import> element to load different Hazelcast declarative configuration files you prepared.
@@ -1075,6 +1075,10 @@
             Enable/disable per entry statistics. Its default value is false.
             When you enable it, you can retrieve entry level statistics such as hits, creation time,
             last access time, last update time,last stored time.
+        * <oversized-entry-threshold-bytes>:
+            Serialized entry size in bytes above which an entry written to the map is reported as oversized,
+            in the oversizedEntriesSeen map metric and a warning log. Set to 0 to disable entry size tracking.
+            Its default value is 1048576 (1 MB).
         * "<eviction>":
            By default map has no eviction configured. Its <eviction-policy> is NONE.
            To make it work you have to configure it.
@@ -1370,6 +1374,7 @@
         <metadata-policy>CREATE_ON_UPDATE</metadata-policy>
         <statistics-enabled>true</statistics-enabled>
         <per-entry-stats-enabled>false</per-entry-stats-enabled>
+        <oversized-entry-threshold-bytes>1048576</oversized-entry-threshold-bytes>
         <cache-deserialized-values>ALWAYS</cache-deserialized-values>
         <backup-count>1</backup-count>
         <async-backup-count>0</async-backup-count>
@@ -2225,6 +2230,8 @@
                 with the reflective Compact serializer. It is meant to be used
                 to serialize classes that are serializable with other mechanisms
                 like Java serialization with Compact serialization.
+            * <zero-config-filter>:
+                Configure blacklisting and whitelisting for restricting zero-config compact serialization.
     -->
     <serialization>
         <portable-version>0</portable-version>
@@ -2263,6 +2270,17 @@
             <classes>
                 <class>com.hazelcast.examples.DummyType</class>
             </classes>
+            <zero-config-filter defaults-disabled="false">
+                <blacklist>
+                    <class>com.acme.app.BeanComparator</class>
+                </blacklist>
+                <whitelist>
+                    <class>example.Foo</class>
+                    <package>com.acme.app</package>
+                    <package>com.acme.app.subpkg</package>
+                    <prefix>com.acme.</prefix>
+                </whitelist>
+            </zero-config-filter>
         </compact-serialization>
     </serialization>
     <!--

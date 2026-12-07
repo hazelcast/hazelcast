@@ -28,7 +28,7 @@
     <parent>
         <groupId>com.hazelcast</groupId>
         <artifactId>hazelcast-root</artifactId>
-        <version>5.7.0-SNAPSHOT</version>
+        <version>6.0.0-SNAPSHOT</version>
         <relativePath>../pom.xml</relativePath>
     </parent>
 
@@ -38,7 +38,18 @@
 
         <checkstyle.headerLocation>${project.parent.basedir}/checkstyle/ClassHeaderHazelcastCommunity.txt</checkstyle.headerLocation>
 
-        <immutables.version>2.12.1</immutables.version>
+        <immutables.version>2.12.3</immutables.version>
+        <!--
+        There is no Javadoc to publish, so we (ab)use `maven-jar-plugin` to generate a dummy artifact with `javadoc` classifier
+        Hence we do not need to execute `maven-javadoc-plugin`, even if executed in other reactor modules
+        https://maven.apache.org/plugins/maven-javadoc-plugin/javadoc-mojo.html#skip
+        -->
+        <maven.javadoc.skip>true</maven.javadoc.skip>
+        <!--
+			Configure Surefire executions to execute shared archunit tests 
+			https://maven.apache.org/surefire/maven-surefire-plugin/test-mojo.html#dependenciesToScan
+		-->
+        <dependenciesToScan>${project.groupId}:hazelcast-archunit-rules</dependenciesToScan>
     </properties>
 
     <build>
@@ -108,7 +119,18 @@
                     <dependency>
                         <groupId>org.freemarker</groupId>
                         <artifactId>freemarker</artifactId>
-                        <version>2.3.34</version>
+                        <version>2.3.35</version>
+                    </dependency>
+                    <dependency>
+                        <groupId>net.sourceforge.fmpp</groupId>
+                        <artifactId>fmpp</artifactId>
+                        <version>0.9.16</version>
+                        <exclusions>
+                            <exclusion>
+                                <groupId>org.freemarker</groupId>
+                                <artifactId>freemarker</artifactId>
+                            </exclusion>
+                        </exclusions>
                     </dependency>
                 </dependencies>
                 <executions>
@@ -218,7 +240,9 @@
                                     <include>org.antlr:antlr4-runtime</include>
                                     <include>com.jayway.jsonpath:json-path</include>
                                     <include>commons-codec:commons-codec</include>
+                                    <include>org.apache.commons:commons-lang3</include>
                                     <include>org.apache.commons:commons-math3</include>
+                                    <include>org.apache.commons:commons-text</include>
                                     <include>org.codehaus.janino:commons-compiler</include>
                                     <include>org.codehaus.janino:janino</include>
                                     <include>com.google.code.gson:gson</include>
@@ -228,10 +252,12 @@
                                     <include>org.locationtech.jts:jts-core</include>
                                     <include>org.slf4j:slf4j-api</include>
                                     <include>tools.jackson.core:jackson-core</include>
+                                    <include>com.fasterxml.jackson.core:jackson-annotations</include>
                                     <include>tools.jackson.core:jackson-databind</include>
                                     <!-- added while JSurfer don't upgrade -->
                                     <include>tools.jackson.jr:jackson-jr-objects</include>
                                     <include>tools.jackson.jr:jackson-jr-annotation-support</include>
+                                    <include>org.jooq:joou-java-6</include>
                                 </includes>
                             </artifactSet>
                             <relocations>
@@ -285,6 +311,10 @@
                                 <relocation>
                                     <pattern>org.antlr</pattern>
                                     <shadedPattern>${relocation.root}.org.antlr</shadedPattern>
+                                </relocation>
+                                <relocation>
+                                    <pattern>org.joou</pattern>
+                                    <shadedPattern>${relocation.root}.org.joou</shadedPattern>
                                 </relocation>
                             </relocations>
                             <transformers>
@@ -389,7 +419,6 @@
             </plugin>
         </plugins>
     </build>
-
     <dependencies>
         <dependency>
             <groupId>com.hazelcast</groupId>
@@ -422,16 +451,8 @@
                     <artifactId>jackson-core</artifactId>
                 </exclusion>
                 <exclusion>
-                    <groupId>com.fasterxml.jackson.databind</groupId>
-                    <artifactId>*</artifactId>
-                </exclusion>
-                <exclusion>
                     <groupId>com.fasterxml.jackson.dataformat</groupId>
                     <artifactId>jackson-dataformat-yaml</artifactId>
-                </exclusion>
-                <exclusion>
-                    <groupId>com.google.code.findbugs</groupId>
-                    <artifactId>jsr305</artifactId>
                 </exclusion>
                 <exclusion>
                     <groupId>com.yahoo.datasketches</groupId>
@@ -440,10 +461,6 @@
                 <exclusion>
                     <groupId>net.hydromatic</groupId>
                     <artifactId>aggdesigner-algorithm</artifactId>
-                </exclusion>
-                <exclusion>
-                    <groupId>org.apache.calcite.avatica</groupId>
-                    <artifactId>avatica-server</artifactId>
                 </exclusion>
                 <exclusion>
                     <groupId>org.apache.commons</groupId>
@@ -466,27 +483,19 @@
                     <groupId>org.apache.calcite.avatica</groupId>
                     <artifactId>avatica-metrics</artifactId>
                 </exclusion>
+                <!-- Avatica HTTP transport is not used. -->
                 <exclusion>
-                    <groupId>org.apache.httpcomponents</groupId>
-                    <artifactId>httpclient</artifactId>
+                    <groupId>org.apache.httpcomponents.client5</groupId>
+                    <artifactId>httpclient5</artifactId>
                 </exclusion>
                 <exclusion>
-                    <groupId>org.apache.httpcomponents</groupId>
-                    <artifactId>httpcore</artifactId>
+                    <groupId>org.apache.httpcomponents.core5</groupId>
+                    <artifactId>httpcore5</artifactId>
                 </exclusion>
                 <!-- Exclusions for jsonpath. -->
                 <exclusion>
                     <groupId>net.minidev</groupId>
                     <artifactId>json-smart</artifactId>
-                </exclusion>
-                <!-- https://github.com/hazelcast/hazelcast/issues/20975 -->
-                <exclusion>
-                    <groupId>org.jetbrains.kotlin</groupId>
-                    <artifactId>kotlin-stdlib</artifactId>
-                </exclusion>
-                <exclusion>
-                    <groupId>org.jetbrains.kotlin</groupId>
-                    <artifactId>kotlin-stdlib-jdk8</artifactId>
                 </exclusion>
                 <!-- Unused geospatial libraries (only jts-core is required) -->
                 <exclusion>
@@ -497,16 +506,22 @@
                     <groupId>org.locationtech.proj4j</groupId>
                     <artifactId>proj4j</artifactId>
                 </exclusion>
+                <exclusion>
+                    <groupId>org.jooq</groupId>
+                    <artifactId>joou-java-6</artifactId>
+                </exclusion>
             </exclusions>
+        </dependency>
+        <!-- Resolves internal dependency convergence issue within Calcite -->
+        <dependency>
+            <groupId>org.jooq</groupId>
+            <artifactId>joou-java-6</artifactId>
+            <version>0.9.5</version>
         </dependency>
         <dependency>
             <groupId>com.google.guava</groupId>
             <artifactId>guava</artifactId>
             <exclusions>
-                <exclusion>
-                    <groupId>com.google.code.findbugs</groupId>
-                    <artifactId>*</artifactId>
-                </exclusion>
                 <exclusion>
                     <groupId>com.google.errorprone</groupId>
                     <artifactId>*</artifactId>
@@ -538,22 +553,18 @@
         <dependency>
             <groupId>tools.jackson.core</groupId>
             <artifactId>jackson-core</artifactId>
-            <scope>compile</scope>
         </dependency>
         <dependency>
             <groupId>tools.jackson.core</groupId>
             <artifactId>jackson-databind</artifactId>
-            <scope>compile</scope>
         </dependency>
         <dependency>
             <groupId>tools.jackson.jr</groupId>
             <artifactId>jackson-jr-objects</artifactId>
-            <scope>compile</scope>
         </dependency>
         <dependency>
             <groupId>tools.jackson.jr</groupId>
             <artifactId>jackson-jr-annotation-support</artifactId>
-            <scope>compile</scope>
         </dependency>
 
         <!-- KAFKA -->
@@ -589,6 +600,11 @@
             <scope>test</scope>
             <classifier>tests</classifier>
         </dependency>
+        <!-- It's also Calcite's dependency, that's why it's compile scope. Here we force our, converged, version -->
+        <dependency>
+            <groupId>org.apache.commons</groupId>
+            <artifactId>commons-lang3</artifactId>
+        </dependency>
 
         <dependency>
             <groupId>pl.pragmatists</groupId>
@@ -619,37 +635,11 @@
             <groupId>org.apache.avro</groupId>
             <artifactId>avro-mapred</artifactId>
             <scope>test</scope>
-            <exclusions>
-                <exclusion>
-                    <groupId>org.mortbay.jetty</groupId>
-                    <artifactId>servlet-api</artifactId>
-                </exclusion>
-            </exclusions>
         </dependency>
         <dependency>
             <groupId>org.apache.parquet</groupId>
             <artifactId>parquet-avro</artifactId>
             <scope>test</scope>
-        </dependency>
-        <dependency>
-            <groupId>org.apache.hadoop</groupId>
-            <artifactId>hadoop-minicluster</artifactId>
-            <version>${hadoop.version}</version>
-            <scope>test</scope>
-            <exclusions>
-                <exclusion>
-                    <groupId>org.slf4j</groupId>
-                    <artifactId>slf4j-log4j12</artifactId>
-                </exclusion>
-                <exclusion>
-                    <groupId>org.slf4j</groupId>
-                    <artifactId>slf4j-reload4j</artifactId>
-                </exclusion>
-                <exclusion>
-                    <groupId>org.jline</groupId>
-                    <artifactId>jline</artifactId>
-                </exclusion>
-            </exclusions>
         </dependency>
         <dependency>
             <groupId>io.confluent</groupId>
@@ -659,28 +649,14 @@
         </dependency>
         <dependency>
             <groupId>io.confluent</groupId>
-            <artifactId>kafka-schema-registry</artifactId>
+            <artifactId>kafka-schema-registry-client</artifactId>
             <version>${confluent.version}</version>
             <scope>test</scope>
-            <exclusions>
-                <exclusion>
-                    <groupId>org.slf4j</groupId>
-                    <artifactId>slf4j-log4j12</artifactId>
-                </exclusion>
-                <exclusion>
-                    <groupId>org.slf4j</groupId>
-                    <artifactId>slf4j-reload4j</artifactId>
-                </exclusion>
-                <exclusion>
-                    <groupId>org.apache.yetus</groupId>
-                    <artifactId>audience-annotations</artifactId>
-                </exclusion>
-                <!-- Exclusions for Zookeeper. -->
-                <exclusion>
-                    <groupId>log4j</groupId>
-                    <artifactId>log4j</artifactId>
-                </exclusion>
-            </exclusions>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.avro</groupId>
+            <artifactId>avro</artifactId>
+            <scope>provided</scope>
         </dependency>
         <dependency>
             <groupId>javax.xml.bind</groupId>
@@ -698,12 +674,6 @@
             <groupId>org.apache.kafka</groupId>
             <artifactId>kafka_${scala.version}</artifactId>
             <scope>test</scope>
-            <exclusions>
-                <exclusion>
-                    <groupId>org.apache.yetus</groupId>
-                    <artifactId>audience-annotations</artifactId>
-                </exclusion>
-            </exclusions>
         </dependency>
         <dependency>
             <groupId>org.apache.kafka</groupId>
@@ -795,31 +765,11 @@
             <scope>test</scope>
         </dependency>
 
-        <!--
-        HDFS (via hadoop-minicluster) and kafka-schema-registry depend on different versions of jetty.
-        Listing hadoop-common here brings it further up the dependency tree (it is a transitive dependency of
-        hadoop-client and hadoop-minicluster), therefore preferring its version of jetty.
-        Easier than specifying jetty artifacts directly.
-        -->
         <dependency>
             <groupId>org.apache.hadoop</groupId>
-            <artifactId>hadoop-common</artifactId>
+            <artifactId>hadoop-client-api</artifactId>
             <version>${hadoop.version}</version>
             <scope>test</scope>
-            <exclusions>
-                <exclusion>
-                    <groupId>org.bouncycastle</groupId>
-                    <artifactId>bcprov-jdk18on</artifactId>
-                </exclusion>
-                <exclusion>
-                    <groupId>org.slf4j</groupId>
-                    <artifactId>slf4j-log4j12</artifactId>
-                </exclusion>
-                <exclusion>
-                    <groupId>org.slf4j</groupId>
-                    <artifactId>slf4j-reload4j</artifactId>
-                </exclusion>
-            </exclusions>
         </dependency>
 
         <dependency>
@@ -835,6 +785,11 @@
             <artifactId>apiguardian-api</artifactId>
             <version>1.1.2</version>
             <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.maven</groupId>
+            <artifactId>maven-resolver-provider</artifactId>
+            <scope>test</scope>
         </dependency>
     </dependencies>
 </project>

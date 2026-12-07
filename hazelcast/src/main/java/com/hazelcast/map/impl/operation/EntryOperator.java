@@ -36,6 +36,7 @@ import com.hazelcast.map.impl.LockAwareLazyMapEntry;
 import com.hazelcast.map.impl.MapContainer;
 import com.hazelcast.map.impl.MapServiceContext;
 import com.hazelcast.map.impl.event.MapEventPublisher;
+import com.hazelcast.map.impl.mapstore.MapStoreContext;
 import com.hazelcast.map.impl.record.Record;
 import com.hazelcast.map.impl.recordstore.RecordStore;
 import com.hazelcast.map.listener.EntryUpdatedListener;
@@ -96,8 +97,8 @@ public final class EntryOperator {
      * A clone of {@link #oldValue} that can be passed to the {@link #mapEventPublisher} to ensure isolation from any subsequent
      * mutations (e.g. in an {@link EntryProcessor})
      *
-     * @see <a href="https://hazelcast.atlassian.net/browse/HZ-2837">HZ-2837 - Field level mutation being taken by listener as
-     *      old value but not being considered by interceptor - Strange Behaviour</a>
+     * @see <a href="https://hazelcast.atlassian.net/browse/HZOLD-2837">HZOLD-2837 - Field level mutation being taken by listener
+     *      as old value but not being considered by interceptor - Strange Behaviour</a>
      */
     private Object oldValueClone;
     private EntryEventType eventType;
@@ -448,8 +449,30 @@ public final class EntryOperator {
         if (eventType == REMOVED) {
             mapOperation.publishWanRemove(dataKey);
         } else {
-            mapOperation.publishWanUpdate(dataKey, entry.getByPrioritizingDataValue());
+            Object newValue = entry.getByPrioritizingDataValue();
+            if (inMemoryFormat == OBJECT && mapOperation.isWanPublishingEnabled()) {
+                // OBJECT entry processor results are not measured when stored, so
+                // reuse the serialization the WAN event needs to record their size
+                Data newDataValue = mapServiceContext.toData(newValue);
+                if (!isMeasuredByWriteBehindStore()) {
+                    recordStore.recordEntrySize(dataKey, newDataValue, backup);
+                }
+                newValue = newDataValue;
+            }
+            mapOperation.publishWanUpdate(dataKey, newValue);
         }
+    }
+
+    /**
+     * Without write coalescing, the write-behind store serializes OBJECT values
+     * and, on primary replicas, passes them to the record store, so they are
+     * already measured when stored.
+     */
+    private boolean isMeasuredByWriteBehindStore() {
+        MapStoreContext mapStoreContext = mapContainer.getMapStoreContext();
+        return !backup
+                && mapStoreContext.isWriteBehindMapStoreEnabled()
+                && !mapStoreContext.getMapStoreConfig().isWriteCoalescing();
     }
 
     private void publishEntryEvent() {

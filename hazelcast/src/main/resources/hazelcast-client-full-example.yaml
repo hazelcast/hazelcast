@@ -462,6 +462,8 @@ hazelcast-client:
   #       with the reflective Compact serializer. It is meant to be used
   #       to serialize classes that are serializable with other mechanisms
   #       like Java serialization with Compact serialization.
+  #     * "zero-config-filter:
+  #       Configure blacklisting and whitelisting for restricting zero-config compact serialization.
   #
   serialization:
     portable-version: 3
@@ -504,6 +506,19 @@ hazelcast-client:
         - serializer: com.hazelcast.examples.DummyTypeSerializer
       classes:
         - class: com.hazelcast.examples.DummyType
+      zero-config-filter:
+        defaults-disabled: false
+        blacklist:
+          class:
+            - com.acme.app.BeanComparator
+        whitelist:
+          class:
+            - example.Foo
+          package:
+            - com.acme.app
+            - com.acme.app.subpkg
+          prefix:
+            - com.acme.
   #
   # ===== HAZELCAST HIGH-DENSITY MEMORY STORE CONFIGURATION =====
   #
@@ -538,8 +553,8 @@ hazelcast-client:
     capacity:
       unit: MEGABYTES
       value: 128
-    min-block-size: 1
-    page-size: 1
+    min-block-size: 16
+    page-size: 4194304
     metadata-space-percentage: 40.5
     # Simple configuration for single-socket machines with non-volatile memory
     # persistent-memory-directory: /mnt/optane

@@ -136,6 +136,8 @@ public class InternalPartitionServiceImpl implements InternalPartitionService,
 
     private final PartitionServiceProxy proxy;
     private final Lock partitionServiceLock = new ReentrantLock();
+    // Guarded by partitionServiceLock.
+    private final byte[] promotionStampCalculationBuffer;
 
     private final PartitionStateManager partitionStateManager;
     private final MigrationManager migrationManager;
@@ -160,6 +162,7 @@ public class InternalPartitionServiceImpl implements InternalPartitionService,
     public InternalPartitionServiceImpl(Node node) {
         HazelcastProperties properties = node.getProperties();
         this.partitionCount = properties.getInteger(ClusterProperty.PARTITION_COUNT);
+        this.promotionStampCalculationBuffer = new byte[partitionCount * Integer.BYTES];
         this.node = node;
         this.nodeEngine = node.nodeEngine;
         this.logger = node.getLogger(InternalPartitionService.class);
@@ -517,7 +520,7 @@ public class InternalPartitionServiceImpl implements InternalPartitionService,
                 migrationInfo.setStatus(MigrationStatus.SUCCESS);
             }
 
-            long stamp = calculateStamp(partitions);
+            long stamp = calculateStamp(partitions, () -> promotionStampCalculationBuffer);
             return new PartitionRuntimeState(partitions, completedMigrations, stamp);
         } finally {
             partitionServiceLock.unlock();
@@ -1137,8 +1140,12 @@ public class InternalPartitionServiceImpl implements InternalPartitionService,
         Map<Address, List<Integer>> memberPartitions = createHashMap(dataMembersSize);
         for (int partitionId = 0; partitionId < partitionCount; partitionId++) {
             Address owner = getPartitionOwnerOrWait(partitionId);
-            List<Integer> ownedPartitions =
-                    memberPartitions.computeIfAbsent(owner, k -> new ArrayList<>(partitionsPerMember));
+            // do not call computeIfAbsent to avoid allocating lambda
+            List<Integer> ownedPartitions = memberPartitions.get(owner);
+            if (ownedPartitions == null) {
+                ownedPartitions = new ArrayList<>(partitionsPerMember);
+                memberPartitions.put(owner, ownedPartitions);
+            }
             ownedPartitions.add(partitionId);
         }
         return memberPartitions;

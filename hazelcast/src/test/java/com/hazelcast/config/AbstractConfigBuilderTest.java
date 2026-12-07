@@ -161,6 +161,9 @@ public abstract class AbstractConfigBuilderTest extends HazelcastTestSupport {
     public abstract void testMapConfig_perEntryStatsEnabled();
 
     @Test
+    public abstract void testMapConfig_oversizedEntryThresholdBytes();
+
+    @Test
     public abstract void testMapConfig_metadataPolicy_defaultValue();
 
     @Test
@@ -429,6 +432,12 @@ public abstract class AbstractConfigBuilderTest extends HazelcastTestSupport {
 
     @Test
     public abstract void testCompactSerialization_withInvalidCompactSerializableClass();
+
+    @Test
+    public abstract void testCompactSerialization_zeroConfigRestrictions();
+
+    @Test
+    public abstract void testCompactSerialization_zeroConfigDefaultsDisabled();
 
     @Test
     public abstract void testAllowOverrideDefaultSerializers();

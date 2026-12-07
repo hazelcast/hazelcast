@@ -29,12 +29,17 @@
     <parent>
         <groupId>com.hazelcast.jet</groupId>
         <artifactId>hazelcast-jet-extensions</artifactId>
-        <version>5.7.0-SNAPSHOT</version>
+        <version>6.0.0-SNAPSHOT</version>
     </parent>
 
     <properties>
         <!-- needed for CheckStyle -->
         <main.basedir>${project.parent.parent.basedir}</main.basedir>
+        <!--
+			Configure Surefire executions to execute shared archunit tests 
+			https://maven.apache.org/surefire/maven-surefire-plugin/test-mojo.html#dependenciesToScan
+		-->
+        <dependenciesToScan>${project.groupId}:hazelcast-archunit-rules</dependenciesToScan>
     </properties>
 
     <build>
@@ -71,7 +76,7 @@
                 </configuration>
             </plugin>
             <plugin>
-                <groupId>com.googlecode.maven-download-plugin</groupId>
+                <groupId>io.github.download-maven-plugin</groupId>
                 <artifactId>download-maven-plugin</artifactId>
                 <executions>
                     <execution>
@@ -114,15 +119,17 @@
                         </configuration>
                     </execution>
                     <execution>
-                        <id>download-ne4j-zip-file</id>
+                        <id>download-neo4j-jar-file</id>
                         <goals>
                             <goal>wget</goal>
                         </goals>
                         <configuration>
-                            <url>https://repository.hazelcast.com/download/tests/neo4j-kafka-connect-neo4j-2.0.1.zip
+                            <!-- The connector bundles netty with it, when bumping the version check compatibility with our netty dep -->
+                            <url>https://repository.hazelcast.com/download/tests/neo4j-kafka-connect-neo4j-6.1.0.jar
                             </url>
                             <unpack>false</unpack>
                             <outputDirectory>${project.build.directory}/test-classes</outputDirectory>
+                            <sha256>387f96b08eb70eed436c62ef88abb37e83107c0518c857a1786e48f8226c8466</sha256>
                         </configuration>
                     </execution>
                     <execution>
@@ -134,7 +141,7 @@
                             <url>https://repository.hazelcast.com/download/tests/redis-kafka-connect-0.9.0.zip
                             </url>
                             <unpack>true</unpack>
-                            <outputDirectory>${project.build.directory}/</outputDirectory>
+                            <outputDirectory>${project.build.directory}/test-classes</outputDirectory>
                         </configuration>
                     </execution>
                     <execution>
@@ -169,7 +176,7 @@
                 <configuration combine.children="append">
                     <additionalClasspathElements>
                         <additionalClasspathElement>
-                            ${project.build.directory}/redis-redis-kafka-connect-0.9.0/lib/redis-kafka-connect-0.9.0-all.jar
+                            ${project.build.directory}/test-classes/redis-redis-kafka-connect-0.9.0/lib/redis-kafka-connect-0.9.0-all.jar
                         </additionalClasspathElement>
                     </additionalClasspathElements>
                 </configuration>
@@ -237,7 +244,7 @@
         <dependency>
             <groupId>com.couchbase.client</groupId>
             <artifactId>java-client</artifactId>
-            <version>3.11.1</version>
+            <version>3.13.1</version>
             <scope>test</scope>
         </dependency>
         <!-- Neo4J-->
@@ -261,7 +268,8 @@
         <dependency>
             <groupId>io.lettuce</groupId>
             <artifactId>lettuce-core</artifactId>
-            <version>6.8.1.RELEASE</version>
+            <!-- When bumping this version check our netty version is compatible -->
+            <version>6.9.0.RELEASE</version>
             <scope>test</scope>
         </dependency>
         <!-- AWS SQS-->
@@ -285,11 +293,6 @@
         <dependency>
             <groupId>org.testcontainers</groupId>
             <artifactId>mongodb</artifactId>
-            <scope>test</scope>
-        </dependency>
-        <dependency>
-            <groupId>commons-codec</groupId>
-            <artifactId>commons-codec</artifactId>
             <scope>test</scope>
         </dependency>
     </dependencies>

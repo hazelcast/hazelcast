@@ -20,12 +20,18 @@
        xsi:schemaLocation="http://www.springframework.org/schema/beans
         http://www.springframework.org/schema/beans/spring-beans.xsd
         http://www.hazelcast.com/schema/spring
-        http://www.hazelcast.com/schema/spring/hazelcast-spring-5.7.xsd">
+        http://www.hazelcast.com/schema/spring/hazelcast-spring-6.0.xsd">
 
     <hz:hazelcast id="instance">
         <hz:config>
+            <hz:cluster-name>withoutconfig-applicationContext</hz:cluster-name>
             <!-- Choose a random port -->
-            <hz:network port="0"/>
+            <hz:network port="0">
+                <hz:join>
+                    <hz:multicast enabled="false"/>
+                    <hz:auto-detection enabled="false"/>
+                </hz:join>
+            </hz:network>
         </hz:config>
 
     </hz:hazelcast>

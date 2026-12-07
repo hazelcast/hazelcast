@@ -19,6 +19,7 @@ package com.hazelcast.jet.sql;
 import com.hazelcast.config.IndexType;
 import com.hazelcast.core.HazelcastException;
 import com.hazelcast.core.HazelcastInstance;
+import com.hazelcast.internal.nio.ClassLoaderUtil;
 import com.hazelcast.internal.serialization.InternalSerializationService;
 import com.hazelcast.internal.serialization.impl.DefaultSerializationServiceBuilder;
 import com.hazelcast.internal.tpcengine.util.OS;
@@ -29,8 +30,6 @@ import com.hazelcast.jet.core.test.TestSupport;
 import com.hazelcast.jet.impl.util.Util;
 import com.hazelcast.jet.sql.impl.JetSqlSerializerHook;
 import com.hazelcast.jet.sql.impl.connector.SqlConnector;
-import com.hazelcast.jet.sql.impl.connector.file.FileSqlConnector;
-import com.hazelcast.jet.sql.impl.connector.kafka.KafkaSqlConnector;
 import com.hazelcast.jet.sql.impl.connector.map.IMapSqlConnector;
 import com.hazelcast.logging.ILogger;
 import com.hazelcast.logging.Logger;
@@ -38,7 +37,9 @@ import com.hazelcast.map.IMap;
 import com.hazelcast.map.impl.MapContainer;
 import com.hazelcast.map.impl.proxy.MapProxyImpl;
 import com.hazelcast.nio.serialization.IdentifiedDataSerializable;
+import com.hazelcast.spi.impl.NodeEngine;
 import com.hazelcast.spi.impl.NodeEngineImpl;
+import com.hazelcast.spi.properties.HazelcastProperties;
 import com.hazelcast.sql.SqlResult;
 import com.hazelcast.sql.SqlRow;
 import com.hazelcast.sql.SqlService;
@@ -60,6 +61,7 @@ import org.apache.avro.Schema;
 import org.junit.After;
 import org.junit.experimental.categories.Category;
 import org.junit.jupiter.api.AfterEach;
+import org.mockito.Mockito;
 
 import javax.annotation.Nonnull;
 import java.time.Instant;
@@ -80,6 +82,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Properties;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
@@ -410,7 +413,7 @@ public abstract class SqlTestSupport extends SimpleTestInClusterSupport {
     }
 
     @Nonnull
-    protected static List<Row> allRows(SqlStatement statement, SqlService sqlService) {
+    public static List<Row> allRows(SqlStatement statement, SqlService sqlService) {
         List<Row> actualRows = new ArrayList<>();
         try (SqlResult result = sqlService.execute(statement)) {
             result.iterator().forEachRemaining(row -> actualRows.add(new Row(row)));
@@ -419,14 +422,14 @@ public abstract class SqlTestSupport extends SimpleTestInClusterSupport {
     }
 
     @Nonnull
-    protected static List<Row> allRows(String statement, SqlService sqlService) {
+    public static List<Row> allRows(String statement, SqlService sqlService) {
         try (SqlResult result = sqlService.execute(statement)) {
             return allRows(result);
         }
     }
 
     @Nonnull
-    protected static List<Row> allRows(SqlResult result) {
+    public static List<Row> allRows(SqlResult result) {
         List<Row> actualRows = new ArrayList<>();
         result.iterator().forEachRemaining(row -> actualRows.add(new Row(row)));
         return actualRows;
@@ -774,7 +777,7 @@ public abstract class SqlTestSupport extends SimpleTestInClusterSupport {
 
         return ExpressionEvalContext.createContext(
                 asList(args),
-                instances() != null ? Util.getNodeEngine(instance()) : mock(NodeEngineImpl.class),
+                instances() != null ? Util.getNodeEngine(instance()) : mock(NodeEngine.class),
                 TEST_SS,
                 null
         );
@@ -808,6 +811,12 @@ public abstract class SqlTestSupport extends SimpleTestInClusterSupport {
     public static void insertParams(HazelcastInstance instance, String mapping, Object... values) {
         instance.getSql().execute("INSERT INTO " + mapping + " VALUES ("
                 + String.join(", ", Collections.nCopies(values.length, "?")) + ")", values);
+    }
+
+    public static NodeEngine mockEngine() {
+        NodeEngine mock = mock(NodeEngine.class);
+        Mockito.when(mock.getProperties()).thenReturn(new HazelcastProperties(new Properties()));
+        return mock;
     }
 
     public static String toSQL(Object value) {
@@ -885,17 +894,17 @@ public abstract class SqlTestSupport extends SimpleTestInClusterSupport {
     }
 
     public static class SqlMapping extends SqlStructure<SqlMapping> {
-        private static final Map<Class<? extends SqlConnector>, String> TYPES = Map.of(
-                FileSqlConnector.class, FileSqlConnector.TYPE_NAME,
-                IMapSqlConnector.class, IMapSqlConnector.TYPE_NAME,
-                KafkaSqlConnector.class, KafkaSqlConnector.TYPE_NAME
-        );
         public String externalName;
-        public final String type;
+        public String type;
 
         public SqlMapping(String name, Class<? extends SqlConnector> connector) {
             super(name);
-            type = "TYPE " + TYPES.get(connector);
+            try {
+                SqlConnector instance = ClassLoaderUtil.newInstance(this.getClass().getClassLoader(), connector);
+                type = "TYPE " + instance.typeName();
+            } catch (Exception e) {
+                throw new RuntimeException(e);
+            }
         }
 
         public SqlMapping(String name, String dataConnection) {
@@ -910,13 +919,16 @@ public abstract class SqlTestSupport extends SimpleTestInClusterSupport {
 
         @Override
         protected void create(HazelcastInstance instance, boolean replace, boolean ifNotExists) {
-            instance.getSql().execute("CREATE " + (replace ? "OR REPLACE " : "") + "MAPPING "
-                    + (ifNotExists ? "IF NOT EXISTS " : "") + name + " "
-                    + (externalName != null ? "EXTERNAL NAME " + externalName + " " : "")
-                    + (fields.isEmpty() ? "" : "(" + String.join(", ", fields) + ") ")
-                    + type + " OPTIONS (" + options.entrySet().stream()
-                            .map(e -> "'" + e.getKey() + "'='" + e.getValue() + "'").collect(joining(", "))
-                    + ")");
+            String sql =
+                "CREATE " + (replace ? "OR REPLACE " : "") + "MAPPING " + (ifNotExists ? "IF NOT EXISTS " : "") + name + " " + (
+                    externalName != null ? "EXTERNAL NAME " + externalName + " " : "") + (fields.isEmpty() ? "" : "("
+                                                                                                                      + String.join(
+                    ", ", fields) + ") ") + type + " OPTIONS (" + options.entrySet().stream().map(
+                    e -> "'" + e.getKey() + "'='" + e.getValue() + "'").collect(joining(", ")) + ")";
+            if (SUPPORT_LOGGER.isFineEnabled()) {
+                SUPPORT_LOGGER.fine("Executing: " + sql);
+            }
+            instance.getSql().executeUpdate(sql);
         }
 
         public Type toTypeTree() {
@@ -1048,7 +1060,7 @@ public abstract class SqlTestSupport extends SimpleTestInClusterSupport {
      * - SqlRow doesn't implement `equals`
      * - It's not easy to create SqlRow instance
      */
-    public static final class Row {
+    public static final class Row implements Comparable<Row> {
         private final Object[] values;
 
         public Row(SqlRow row) {
@@ -1084,12 +1096,47 @@ public abstract class SqlTestSupport extends SimpleTestInClusterSupport {
                 return false;
             }
             Row row = (Row) o;
-            return Arrays.equals(values, row.values);
+            return this.compareTo(row) == 0;
         }
 
         @Override
         public int hashCode() {
             return Arrays.hashCode(values);
+        }
+
+        @Override
+        @SuppressWarnings({"rawtypes", "unchecked"})
+        public int compareTo(SqlTestSupport.Row o) {
+            int min = Math.min(values.length, o.values.length);
+
+            for (int i = 0; i < min; i++) {
+                boolean thisNull = values[i] == null;
+                boolean thatNull = o.values[i] == null;
+                if (thisNull && thatNull) {
+                    continue;
+                }
+                if (thisNull != thatNull) {
+                    return thisNull ? 1 : -1;
+                } else {
+                    Object valueThis = values[i];
+                    Object valueThat = o.values[i];
+                    if (valueThis instanceof Comparable v1) {
+                        int compare = v1.compareTo(valueThat);
+                        if (compare != 0) {
+                            return compare;
+                        }
+                    } else {
+                        boolean equals = valueThis.equals(valueThat);
+                        if (!equals) {
+                            // to preserve signum(v1.compareTo(v2)) == -signum(v2.compareTo(v1))
+                            int hash1 = valueThis.hashCode();
+                            int hash2 = valueThat.hashCode();
+                            return hash1 > hash2 ? -1 : 1;
+                        }
+                    }
+                }
+            }
+            return values.length - o.values.length;
         }
     }
 }

@@ -174,9 +174,9 @@ public class ClusterServiceImpl implements ClusterService, ConnectionListener, M
     @Override
     public void init(NodeEngine nodeEngine, Properties properties) {
         long mergeFirstRunDelayMs = node.getProperties().getPositiveMillisOrDefault(ClusterProperty.MERGE_FIRST_RUN_DELAY_SECONDS,
-                DEFAULT_MERGE_RUN_DELAY_MILLIS);
+                () -> DEFAULT_MERGE_RUN_DELAY_MILLIS);
         long mergeNextRunDelayMs = node.getProperties().getPositiveMillisOrDefault(ClusterProperty.MERGE_NEXT_RUN_DELAY_SECONDS,
-                DEFAULT_MERGE_RUN_DELAY_MILLIS);
+                () -> DEFAULT_MERGE_RUN_DELAY_MILLIS);
 
         ExecutionService executionService = nodeEngine.getExecutionService();
         executionService.scheduleWithRepetition(SPLIT_BRAIN_HANDLER_EXECUTOR_NAME, new SplitBrainHandler(node),
@@ -312,7 +312,7 @@ public class ClusterServiceImpl implements ClusterService, ConnectionListener, M
             if (!membershipManager.isMemberSuspected(member)) {
                 if (logger.isFineEnabled()) {
                     logger.fine("Should not accept mastership claim of " + candidate + ", because " + member
-                            + " is not suspected at the moment and is before than " + candidate + " in the member list.");
+                            + " is not suspected at the moment and is before " + candidate + " in the member list.");
                 }
 
                 return false;
@@ -639,6 +639,7 @@ public class ClusterServiceImpl implements ClusterService, ConnectionListener, M
                 } else if (logger.isFineEnabled()) {
                     logger.fine("Master address is already set to %s", master);
                 }
+                return;
             }
 
             setMasterAddress(master);

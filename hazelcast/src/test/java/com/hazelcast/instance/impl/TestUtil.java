@@ -19,7 +19,7 @@ package com.hazelcast.instance.impl;
 import com.hazelcast.client.Client;
 import com.hazelcast.cluster.Endpoint;
 import com.hazelcast.core.HazelcastInstance;
-import com.hazelcast.internal.namespace.impl.NodeEngineThreadLocalContext;
+import com.hazelcast.spi.impl.NodeEngineThreadLocalContext;
 import com.hazelcast.internal.serialization.Data;
 import com.hazelcast.internal.serialization.SerializationService;
 import com.hazelcast.internal.serialization.impl.DefaultSerializationServiceBuilder;
@@ -159,7 +159,7 @@ public final class TestUtil {
             return;
         }
         final int maxRetryCount = 15;
-        IntervalFunction intervalFunction = IntervalFunctions.exponentialBackoffWithCap(10L, 2, 1000L);
+        IntervalFunction intervalFunction = IntervalFunctions.exponentialBackoffWithCap(10L, 2, 1500L);
         PartitionService ps = instance.getPartitionService();
 
         for (Partition partition : ps.getPartitions()) {

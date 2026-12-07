@@ -43,6 +43,7 @@ import com.hazelcast.config.vector.Metric;
 import com.hazelcast.config.vector.VectorCollectionConfig;
 import com.hazelcast.config.vector.VectorIndexConfig;
 import com.hazelcast.instance.EndpointQualifier;
+import com.hazelcast.internal.config.SensitiveDataMasker;
 import com.hazelcast.nio.SocketInterceptor;
 import com.hazelcast.spi.MemberAddressProvider;
 import com.hazelcast.test.HazelcastSerialClassRunner;
@@ -119,7 +120,21 @@ public class DynamicConfigYamlGeneratorTest extends AbstractDynamicConfigGenerat
         String theSalt = newConfigViaGenerator.getNetworkConfig().getSymmetricEncryptionConfig().getSalt();
         assertEquals(MASK_FOR_SENSITIVE_DATA, secPassword);
         assertEquals(MASK_FOR_SENSITIVE_DATA, theSalt);
-        assertEquals(MASK_FOR_SENSITIVE_DATA, newConfigViaGenerator.getLicenseKey());
+        assertEquals(SensitiveDataMasker.mask("license-key", "HazelcastLicenseKey"), newConfigViaGenerator.getLicenseKey());
+    }
+
+    @Test
+    public void testIfEveryValueIsMasked_whenMaskingEnabled() {
+        Config cfg = new Config();
+        cfg.setProperty("db.password", "PROPERTY_SECRET");
+        cfg.getNetworkConfig().getJoin().getAwsConfig().setEnabled(true).setProperty("secret-key", "AWS_SECRET");
+        cfg.addDataConnectionConfig(new DataConnectionConfig("pg").setType("jdbc")
+                .setProperty("jdbcUrl", "jdbc:postgresql://db.example/app?password=URL_SECRET"));
+
+        String yaml = new DynamicConfigYamlGenerator().generate(cfg, true);
+
+        assertThat(yaml).doesNotContain("PROPERTY_SECRET", "AWS_SECRET", "URL_SECRET")
+                .contains("jdbc:postgresql://****");
     }
 
     @Test

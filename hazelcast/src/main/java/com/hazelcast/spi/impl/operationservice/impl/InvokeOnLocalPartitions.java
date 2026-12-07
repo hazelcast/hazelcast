@@ -112,17 +112,11 @@ final class InvokeOnLocalPartitions extends AbstractInvokeOnPartitions {
     private void invokeOperations() {
         PartitionIteratingOperation op = new PartitionIteratingOperation(operationFactory, toIntArray(partitions));
         // local address guarantees local invocation, regardless of partition ownership (so replicaIndex not needed either)
-        operationService.createInvocationBuilder(serviceName, op, nodeEngine.getThisAddress())
-                        .setTryCount(TRY_COUNT)
-                        .setTryPauseMillis(TRY_PAUSE_MILLIS)
-                        .invoke()
-                        .whenCompleteAsync(new FirstAttemptExecutionCallback(partitions), internalAsyncExecutor)
-                        .handleAsync((result, exception) -> {
-                            if (exception != null) {
-                                logger.warning(exception);
-                            }
-                            return result;
-                        }, internalAsyncExecutor);
+        handleAsync(operationService.createInvocationBuilder(serviceName, op, nodeEngine.getThisAddress())
+                                    .setTryCount(TRY_COUNT)
+                                    .setTryPauseMillis(TRY_PAUSE_MILLIS)
+                                    .invoke(),
+                    new FirstAttemptExecutionCallback(partitions));
     }
 
     // should only be called from FirstAttemptExecutionCallback#accept, to avoid concurrent invocations
@@ -140,13 +134,17 @@ final class InvokeOnLocalPartitions extends AbstractInvokeOnPartitions {
 
     private void internalRetry(int delayMillis) {
         retryScheduler.schedule(() -> {
-            if (!partitionsAreSafe()) {
-                // wait until partition table is safe
-                internalRetry(PARTITION_TABLE_SAFE_DELAY_MILLIS);
-                return;
+            try {
+                if (!partitionsAreSafe()) {
+                    // wait until partition table is safe
+                    internalRetry(PARTITION_TABLE_SAFE_DELAY_MILLIS);
+                    return;
+                }
+                recalculatePartitions();
+                invokeOperations();
+            } catch (Throwable t) {
+                future.completeExceptionally(t);
             }
-            recalculatePartitions();
-            invokeOperations();
         }, delayMillis, TimeUnit.MILLISECONDS);
     }
 

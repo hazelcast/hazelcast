@@ -132,6 +132,7 @@
 
     <!-- SQL -->
     <suppress checks="FileLength" files="com[\\/]hazelcast[\\/]jet[\\/]sql[\\/]impl[\\/]SqlPlanImpl"/>
+    <suppress checks="LineLength" files="org[\\/]apache[\\/]calcite[\\/]runtime[\\/]CalciteResource.properties"/>
 
     <!-- Security -->
     <suppress checks="Javadoc(Method|Type|Variable)" files="com[\\/]hazelcast[\\/]security[\\/]"/>
@@ -143,6 +144,10 @@
     <!-- CP Subsystem -->
     <suppress checks="FileLength" files="com[\\/]hazelcast[\\/]cp[\\/]internal[\\/]RaftService"/>
     <suppress checks="FileLength" files="com[\\/]hazelcast[\\/]cp[\\/]internal[\\/]raft[\\/]impl[\\/]RaftNodeImpl"/>
+    <suppress checks="FileLength" files="com[\\/]hazelcast[\\/]cp[\\/]internal[\\/]MetadataRaftGroupManager"/>
+    <!-- EE CP files in packages where OS already has package-info.java -->
+    <suppress checks="JavadocPackage" files="com[\\/]hazelcast[\\/]client[\\/]cp[\\/]internal[\\/]CPSubsystemEnterpriseImpl"/>
+    <suppress checks="JavadocPackage" files="com[\\/]hazelcast[\\/]client[\\/]cp[\\/]internal[\\/]datastructures[\\/]proxy[\\/]ClientRaftProxyEnterpriseFactory"/>
 
     <!-- Spring -->
     <suppress checks="FileLength" files="com[\\/]hazelcast[\\/]spring[\\/]HazelcastConfigBeanDefinitionParser"/>
@@ -188,6 +193,8 @@
     <suppress checks="OuterTypeNumber"
               files="src[\\/]test[\\/]java[\\/]com[\\/]hazelcast[\\/]internal[\\/]hotrestart[\\/]impl[\\/]di[\\/]DiContainerTest"/>
 
+    <suppress checks="LineLength" files="com[\\/]hazelcast[\\/]jet[\\/]core[\\/]processor[\\/]SourceProcessors.java"/>
+
     <!-- module-info.java -->
     <suppress checks="" files="[\\/]module-info"/>
 
@@ -206,6 +213,7 @@
     <suppress checks="JavadocPackage" files="com[\\/]hazelcast[\\/]security[\\/]"/>
     <!-- Split OS/EE package -->
     <suppress checks="JavadocPackage" files="com[\\/]hazelcast[\\/]jet[\\/]pipeline[\\/][^\\/]*$"/>
+    <suppress checks="JavadocPackage" files="io[\\/]github[\\/]jbellis[\\/]jvector[\\/].*"/>
 
     <!-- Hot restart module -->
     <suppress checks="FileLength"

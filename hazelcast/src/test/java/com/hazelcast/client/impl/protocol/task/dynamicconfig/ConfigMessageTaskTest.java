@@ -32,6 +32,7 @@ import com.hazelcast.internal.nio.ConnectionType;
 import com.hazelcast.internal.server.ServerConnection;
 import com.hazelcast.logging.ILogger;
 import com.hazelcast.logging.Logger;
+import com.hazelcast.logging.LoggingService;
 import com.hazelcast.nio.serialization.IdentifiedDataSerializable;
 import com.hazelcast.spi.impl.InternalCompletableFuture;
 import com.hazelcast.spi.impl.NodeEngine;
@@ -71,11 +72,12 @@ public abstract class ConfigMessageTaskTest<V extends AbstractMessageTask<?>> {
         mockNodeEngine = mock(NodeEngine.class, RETURNS_DEEP_STUBS);
         mockNodeExtension = mock(NodeExtension.class);
         ClusterWideConfigurationService mockConfigurationService = mock(ClusterWideConfigurationService.class);
-        InternalCompletableFuture<Object> mockFuture = mock(InternalCompletableFuture.class);
+        InternalCompletableFuture<Object> pendingFuture = new InternalCompletableFuture<>();
 
         when(mockClientEngine.getEndpointManager()).thenReturn(mockClientEndpointManager);
-        when(mockClientEngine.getExceptionFactory()).thenReturn(new ClientExceptionFactory(false,
-                config.getClassLoader()));
+        ClientExceptionFactory clientExceptionFactory = new ClientExceptionFactory(false,
+                config.getClassLoader(), mock(LoggingService.class));
+        when(mockClientEngine.getExceptionFactory()).thenReturn(clientExceptionFactory);
         when(mockClientEngine.getManagementTasksChecker().isTrusted(any())).thenReturn(true);
 
         when(mockClientEndpoint.getClientType()).thenReturn(ConnectionType.JAVA_CLIENT);
@@ -87,7 +89,7 @@ public abstract class ConfigMessageTaskTest<V extends AbstractMessageTask<?>> {
         when(mockNodeEngine.getService(ConfigurationService.SERVICE_NAME)).thenReturn(mockConfigurationService);
 
         when(mockConfigurationService.broadcastConfigAsync(any(IdentifiedDataSerializable.class)))
-                .thenReturn(mockFuture);
+                .thenReturn(pendingFuture);
         when(mockNodeExtension.isStartCompleted()).thenReturn(true);
         when(mockConnection.getRemoteAddress()).thenReturn(createUnresolvedAddress("127.0.0.1", 5701));
     }

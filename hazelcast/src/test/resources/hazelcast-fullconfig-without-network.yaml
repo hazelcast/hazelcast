@@ -234,6 +234,7 @@ hazelcast:
       # implement a custom eviction policy, out-of-the-box
       # eviction policies work regardless of this setting.
       per-entry-stats-enabled: false
+      oversized-entry-threshold-bytes: 2048
 
       cache-deserialized-values: ALWAYS
 
@@ -639,6 +640,19 @@ hazelcast:
         - serializer: com.hazelcast.examples.DummyTypeSerializer
       classes:
         - class: com.hazelcast.examples.DummyType
+      zero-config-filter:
+        defaults-disabled: false
+        blacklist:
+          class:
+            - com.acme.app.BeanComparator
+        whitelist:
+          class:
+            - example.Foo
+          package:
+            - com.acme.app
+            - com.acme.app.subpkg
+          prefix:
+            - com.acme.
 
   native-memory:
     allocator-type: STANDARD
