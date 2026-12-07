@@ -30,7 +30,7 @@ building real-time applications.
   same region
 
 ## Key Features
-
+CLA TEST
 * [Stateful and fault-tolerant data processing and querying over data streams
   and data](#stateful-data-Processing) at rest using [SQL](https://docs.hazelcast.com/hazelcast/latest/sql/sql-overview) or dataflow API
 * [A comprehensive library of connectors such as Kafka, Hadoop, S3, RDBMS, JMS
