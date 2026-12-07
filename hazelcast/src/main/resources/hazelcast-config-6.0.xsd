@@ -3491,8 +3491,21 @@
                 </xs:annotation>
             </xs:element>
             <xs:element name="capacity" type="capacity" minOccurs="0"/>
-            <xs:element name="min-block-size" type="xs:positiveInteger" minOccurs="0"/>
-            <xs:element name="page-size" type="xs:positiveInteger" minOccurs="0"/>
+            <xs:element name="min-block-size" minOccurs="0" default="16">
+                <xs:simpleType>
+                    <xs:restriction base="xs:int">
+                        <xs:minInclusive value="16"/>
+                    </xs:restriction>
+                </xs:simpleType>
+            </xs:element>
+            <xs:element name="page-size" minOccurs="0" default="4194304">
+                <xs:simpleType>
+                    <xs:restriction base="xs:int">
+                        <xs:minInclusive value="16"/>
+                        <xs:maxInclusive value="1073741824"/>
+                    </xs:restriction>
+                </xs:simpleType>
+            </xs:element>
             <xs:element name="metadata-space-percentage" minOccurs="0">
                 <xs:simpleType>
                     <xs:restriction base="xs:decimal">

@@ -3193,33 +3193,13 @@
         "min-block-size": {
           "type": "integer",
           "default": 16,
-          "minimum": 1,
-          "enum": [
-            1,
-            2,
-            4,
-            6,
-            8,
-            16,
-            32,
-            64,
-            128,
-            256,
-            512,
-            1024,
-            2048,
-            4096,
-            8192,
-            16384,
-            32768,
-            65536
-          ],
+          "minimum": 16,
           "description": "Minimum size of the blocks in bytes to split and fragment a page block to assign to an allocation request.\\n It is used only by the POOLED memory allocator. The value has to be power of two. Default value is 16."
         },
         "page-size": {
           "type": "integer",
           "default": 4194304,
-          "minimum": 1,
+          "minimum": 16,
           "description": "Size of the page in bytes to allocate memory as a block. \\n It is used only by the POOLED memory allocator. Its default value is 1 << 22 (about 4 MB)"
         },
         "metadata-space-percentage": {

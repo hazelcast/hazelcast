@@ -40,6 +40,7 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReferenceArray;
 
+import static com.hazelcast.instance.impl.OutOfMemoryErrorDispatcher.inspectOutOfMemoryError;
 import static com.hazelcast.spi.impl.operationservice.impl.operations.PartitionAwareFactoryAccessor.extractPartitionAware;
 
 /**
@@ -152,9 +153,9 @@ public final class PartitionIteratingOperation extends Operation implements Iden
         }
 
         private void executeOperations() {
+            OperationResponseHandlerImpl responseHandler = new OperationResponseHandlerImpl(partitions);
             PartitionTaskFactory f = new PartitionTaskFactory() {
                 private final NodeEngine nodeEngine = getNodeEngine();
-                private final OperationResponseHandler responseHandler = new OperationResponseHandlerImpl(partitions);
                 private final Object service = getServiceName() == null ? null : getService();
 
                 @Override
@@ -173,13 +174,13 @@ public final class PartitionIteratingOperation extends Operation implements Iden
                 }
             };
 
-            getOperationService().executeOnPartitions(f, toPartitionBitSet());
+            executeOnPartitions(f, responseHandler);
         }
 
         private void executeOperations(PartitionAwareOperationFactory givenFactory) {
             final NodeEngine nodeEngine = getNodeEngine();
             final PartitionAwareOperationFactory factory = givenFactory.createFactoryOnRunner(nodeEngine, partitions);
-            final OperationResponseHandler responseHandler = new OperationResponseHandlerImpl(partitions);
+            final OperationResponseHandlerImpl responseHandler = new OperationResponseHandlerImpl(partitions);
             final Object service = getServiceName() == null ? null : getService();
 
             PartitionTaskFactory f = partitionId -> {
@@ -196,6 +197,19 @@ public final class PartitionIteratingOperation extends Operation implements Iden
                 return op;
             };
 
+            executeOnPartitions(f, responseHandler);
+        }
+
+        private void executeOnPartitions(PartitionTaskFactory taskFactory, OperationResponseHandlerImpl responseHandler) {
+            PartitionTaskFactory f = partitionId -> {
+                try {
+                    return taskFactory.create(partitionId);
+                } catch (Throwable t) {
+                    inspectOutOfMemoryError(t);
+                    logError(t);
+                    return (Runnable) () -> responseHandler.sendFailure(partitionId, t);
+                }
+            };
             getOperationService().executeOnPartitions(f, toPartitionBitSet());
         }
 
@@ -252,6 +266,13 @@ public final class PartitionIteratingOperation extends Operation implements Iden
             }
 
             // if it is the last response we are waiting for, we can send the final response to the caller.
+            if (pendingOperations.decrementAndGet() == 0) {
+                sendResponse();
+            }
+        }
+
+        void sendFailure(int partitionId, Throwable failure) {
+            responseArray.set(partitionId, failure);
             if (pendingOperations.decrementAndGet() == 0) {
                 sendResponse();
             }

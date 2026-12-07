@@ -196,13 +196,14 @@ public abstract class OperationThread extends HazelcastManagedThread implements 
     }
 
     private void process(TaskBatch batch) {
-        Object task = batch.next();
-        if (task == null) {
+        int partitionId = batch.nextPartitionId();
+        if (partitionId == -1) {
             completedOperationBatchCount.inc();
             return;
         }
 
         try {
+            Object task = batch.taskFactory().create(partitionId);
             if (task instanceof Operation operation) {
                 process(operation);
             } else if (task instanceof Runnable runnable) {
