@@ -1140,8 +1140,12 @@ public class InternalPartitionServiceImpl implements InternalPartitionService,
         Map<Address, List<Integer>> memberPartitions = createHashMap(dataMembersSize);
         for (int partitionId = 0; partitionId < partitionCount; partitionId++) {
             Address owner = getPartitionOwnerOrWait(partitionId);
-            List<Integer> ownedPartitions =
-                    memberPartitions.computeIfAbsent(owner, k -> new ArrayList<>(partitionsPerMember));
+            // do not call computeIfAbsent to avoid allocating lambda
+            List<Integer> ownedPartitions = memberPartitions.get(owner);
+            if (ownedPartitions == null) {
+                ownedPartitions = new ArrayList<>(partitionsPerMember);
+                memberPartitions.put(owner, ownedPartitions);
+            }
             ownedPartitions.add(partitionId);
         }
         return memberPartitions;

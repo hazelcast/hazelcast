@@ -43,6 +43,7 @@ import java.util.function.Supplier;
 
 import static com.hazelcast.jet.pulsar.ConnectionSuppliers.createClient;
 import static com.hazelcast.jet.sql.impl.connector.SqlConnector.AVRO_FORMAT;
+import static com.hazelcast.jet.sql.impl.connector.SqlConnector.COMPACT_FORMAT;
 import static com.hazelcast.jet.sql.impl.connector.SqlConnector.JAVA_FORMAT;
 import static com.hazelcast.jet.sql.impl.connector.SqlConnector.JSON_FLAT_FORMAT;
 import static com.hazelcast.jet.sql.impl.connector.SqlConnector.OPTION_PREFERRED_LOCAL_PARALLELISM;
@@ -50,6 +51,7 @@ import static com.hazelcast.jet.sql.impl.connector.SqlConnector.OPTION_VALUE_CLA
 import static com.hazelcast.jet.sql.impl.connector.SqlConnector.OPTION_VALUE_FORMAT;
 import static java.lang.Boolean.parseBoolean;
 import static java.util.Objects.requireNonNullElse;
+import static com.hazelcast.jet.sql.impl.connector.SqlConnector.PORTABLE_FORMAT;
 
 class PulsarTable extends JetTable {
     static final String PULSAR_OPTION_PREFIX = "pulsar.";
@@ -146,7 +148,11 @@ class PulsarTable extends JetTable {
             SupplierEx resolvedSerializer = resolveSerializer(clazz);
             if (resolvedSerializer != null) {
                 return resolvedSerializer;
+            } else {
+                return PulsarPojoSchema.Supplier.INSTANCE;
             }
+        } else if (COMPACT_FORMAT.equals(format) || PORTABLE_FORMAT.equals(format)) {
+            return PulsarPojoSchema.Supplier.INSTANCE;
         } else if (AVRO_FORMAT.equals(format)) {
             return PulsarAvroSchema.supplier(valueUpsertDescriptor.getSchema().toString());
         } else {

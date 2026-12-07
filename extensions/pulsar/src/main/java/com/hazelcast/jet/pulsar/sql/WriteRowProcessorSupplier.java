@@ -16,6 +16,7 @@
 
 package com.hazelcast.jet.pulsar.sql;
 
+import com.hazelcast.function.SupplierEx;
 import com.hazelcast.jet.core.Processor;
 import com.hazelcast.jet.core.ProcessorSupplier;
 import com.hazelcast.jet.pulsar.impl.PulsarSinkConfig;
@@ -38,6 +39,8 @@ import java.io.Serial;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+
+import static com.hazelcast.jet.Util.entry;
 
 @SuppressWarnings({"rawtypes", "unchecked"})
 final class WriteRowProcessorSupplier implements ProcessorSupplier, DataSerializable {
@@ -83,12 +86,20 @@ final class WriteRowProcessorSupplier implements ProcessorSupplier, DataSerializ
     @Override
     public Collection<? extends Processor> get(int count) {
         List<Processor> processors = new ArrayList<>(count);
+        SupplierEx<?> schemaSupplier = pulsarConfig.getSchemaSupplier();
+        boolean serializeValue = PulsarPojoSchema.isPojoSchema(schemaSupplier);
+        var serializationService = evalContext.getSerializationService();
 
         for (int i = 0; i < count; i++) {
             KvProjector projector = projectorSupplier.get(evalContext);
 
             var confCopy = new PulsarSinkConfig(pulsarConfig);
-            confCopy.setExtractKeyAndValueFn(row -> projector.project((JetSqlRow) row));
+            confCopy.setExtractKeyAndValueFn(row -> {
+                var projected = projector.project((JetSqlRow) row);
+                return serializeValue
+                        ? entry(projected.getKey(), serializationService.toData(projected.getValue()))
+                        : projected;
+            });
 
             Processor processor = new WritePulsarP<>(confCopy, client);
             processors.add(processor);

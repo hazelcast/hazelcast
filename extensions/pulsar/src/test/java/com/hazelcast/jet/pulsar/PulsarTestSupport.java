@@ -27,9 +27,9 @@ import org.apache.pulsar.client.admin.PulsarAdminException;
 import org.apache.pulsar.client.api.Consumer;
 import org.apache.pulsar.client.api.Message;
 import org.apache.pulsar.client.api.MessageId;
+import org.apache.pulsar.client.api.Producer;
 import org.apache.pulsar.client.api.PulsarClient;
 import org.apache.pulsar.client.api.PulsarClientException;
-import org.apache.pulsar.client.api.Producer;
 import org.apache.pulsar.client.api.Reader;
 import org.apache.pulsar.client.api.Schema;
 import org.apache.pulsar.client.api.SubscriptionInitialPosition;
@@ -59,6 +59,7 @@ import java.util.stream.Stream;
 
 import static com.hazelcast.internal.nio.IOUtil.closeResource;
 import static com.hazelcast.internal.util.ExceptionUtil.sneakyThrow;
+import static com.hazelcast.test.DockerTestUtil.assumeDockerEnabled;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 @ParameterizedClass(allowZeroInvocations = true)
@@ -80,6 +81,7 @@ public abstract class PulsarTestSupport extends JetTestSupport {
 
     @BeforeParameterizedClassInvocation
     static void startContainer(DockerImageName dockerImageName) throws PulsarClientException, PulsarAdminException {
+        assumeDockerEnabled();
         pulsarContainer = new PulsarContainer(dockerImageName)
                               .withNetwork(NETWORK)
                               .withTransactions()
@@ -100,7 +102,9 @@ public abstract class PulsarTestSupport extends JetTestSupport {
 
         closeResource(client);
         client = null;
-        pulsarContainer.close();
+        if (pulsarContainer != null) {
+            pulsarContainer.close();
+        }
     }
 
     protected static String getServiceUrl() {

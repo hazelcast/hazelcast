@@ -53,7 +53,7 @@ import static com.hazelcast.jet.sql.impl.connector.SqlConnector.PORTABLE_FORMAT;
 import static com.hazelcast.jet.sql.impl.connector.file.AvroResolver.unwrapNullableType;
 import static com.hazelcast.jet.sql.impl.connector.keyvalue.KvMetadataAvroResolver.inlineSchema;
 import static com.hazelcast.jet.sql.impl.connector.keyvalue.KvMetadataJavaResolver.loadClass;
-import static com.hazelcast.jet.sql.impl.connector.map.MetadataCompactResolver.compactTypeName;
+import static com.hazelcast.jet.sql.impl.connector.keyvalue.MetadataCompactResolver.compactTypeName;
 import static com.hazelcast.jet.sql.impl.connector.map.MetadataPortableResolver.PORTABLE_TO_SQL;
 import static com.hazelcast.jet.sql.impl.connector.map.MetadataPortableResolver.portableId;
 import static java.util.stream.Collectors.toList;

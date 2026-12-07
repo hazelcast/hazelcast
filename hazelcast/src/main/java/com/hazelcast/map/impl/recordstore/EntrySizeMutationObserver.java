@@ -72,9 +72,9 @@ class EntrySizeMutationObserver implements MutationObserver<Record> {
 
     @Override
     public void onUpdateRecord(@Nonnull Data key, @Nonnull Record record,
-                               Object oldValue, Object newValue, boolean backup) {
-        // setTtl updates a record with its existing value
-        if (newValue != oldValue) {
+                               Object oldValue, Object newValue, boolean backup, boolean setTtl) {
+        // setTtl updates a record with its existing value but should not record the entry size again.
+        if (!setTtl) {
             onStore(key, record, newValue, backup);
         }
     }

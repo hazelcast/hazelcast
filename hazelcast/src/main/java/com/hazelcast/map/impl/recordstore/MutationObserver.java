@@ -63,9 +63,11 @@ public interface MutationObserver<R extends Record> {
      * @param newValue The new value of the record
      * @param backup   {@code true} if this method is
      *                 called by a backup operation, otherwise {@code false}
+     * @param setTtl   {@code true} if this method is
+     *                 called by the setTtl operation, otherwise {@code false}
      */
     void onUpdateRecord(@Nonnull Data key, @Nonnull R record,
-                        Object oldValue, Object newValue, boolean backup);
+                        Object oldValue, Object newValue, boolean backup, boolean setTtl);
 
     /**
      * Called when a record is removed from the observed {@link RecordStore}
