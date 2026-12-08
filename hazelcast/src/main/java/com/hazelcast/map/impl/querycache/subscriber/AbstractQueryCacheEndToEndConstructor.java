@@ -87,13 +87,7 @@ public abstract class AbstractQueryCacheEndToEndConstructor implements QueryCach
 
             info.setPublishable(true);
 
-            if (!info.isPopulate() && !request.isUrgent()) {
-                ensureSubscriberAccumulatorCreated(info);
-            }
             createPublisherAccumulator(info, request.isUrgent());
-            if (!info.isPopulate()) {
-                ensureSubscriberAccumulatorCreated(info);
-            }
 
         } catch (Throwable throwable) {
             removeQueryCacheConfig(mapName, request.getCacheName());

@@ -80,7 +80,7 @@ public class PublisherCreateOperation extends AbstractNamedOperation {
     @Override
     public void run() {
         boolean populate = info.isPopulate();
-        info.setPublishable(!populate);
+        info.setPublishable(false);
         init();
         if (populate) {
             this.queryResult = createSnapshot();

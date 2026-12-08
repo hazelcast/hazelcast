@@ -40,6 +40,7 @@ import org.junit.runner.RunWith;
 
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.Assert.assertEquals;
@@ -52,6 +53,7 @@ public class ClientQueryCacheRecreationTest extends HazelcastTestSupport {
 
     private final String mapName = "mapName";
     private final String queryCacheName = "queryCacheName";
+    private final String nonPopulateQueryCacheName = "nonPopulateQueryCache";
     private final TestHazelcastFactory factory = new TestHazelcastFactory();
 
     private HazelcastInstance client;
@@ -67,9 +69,14 @@ public class ClientQueryCacheRecreationTest extends HazelcastTestSupport {
         server = factory.newHazelcastInstance(getConfig());
 
         QueryCacheConfig queryCacheConfig = new QueryCacheConfig(queryCacheName);
+        QueryCacheConfig nonPopulateConfig = new QueryCacheConfig(nonPopulateQueryCacheName)
+                .setPopulate(false)
+                .setBatchSize(1)
+                .setDelaySeconds(0);
 
         ClientConfig config = new ClientConfig();
         config.addQueryCacheConfig(mapName, queryCacheConfig);
+        config.addQueryCacheConfig(mapName, nonPopulateConfig);
         config.getConnectionStrategyConfig().getConnectionRetryConfig()
                 .setClusterConnectTimeoutMillis((int) TimeUnit.SECONDS.toMillis(5));
 
@@ -153,6 +160,49 @@ public class ClientQueryCacheRecreationTest extends HazelcastTestSupport {
 
         assertTrueEventually(assertTask);
         assertTrueAllTheTime(assertTask, 3);
+    }
+
+    @Test
+    public void query_cache_with_populate_false_recreates_while_writing_without_event_loss() throws Exception {
+        IMap<Integer, Integer> map = client.getMap(mapName);
+        QueryCache<Integer, Integer> queryCache = map.getQueryCache(nonPopulateQueryCacheName,
+                Predicates.alwaysTrue(), true);
+
+        int keyCount = 200;
+        for (int i = 0; i < keyCount; i++) {
+            map.put(i, 0);
+        }
+        assertTrueEventually(() -> assertEquals(keyCount, queryCache.size()));
+
+        AtomicBoolean writing = new AtomicBoolean(true);
+        Thread writer = new Thread(() -> {
+            for (int v = 1; writing.get(); v++) {
+                for (int i = 0; i < keyCount && writing.get(); i++) {
+                    map.set(i, v);
+                }
+            }
+        });
+        writer.start();
+        try {
+            sleepMillis(100);
+            ((InternalQueryCache) queryCache).recreate();
+            sleepMillis(100);
+        } finally {
+            writing.set(false);
+            writer.join();
+        }
+
+        int finalValue = -1;
+        for (int i = 0; i < keyCount; i++) {
+            map.put(i, finalValue);
+        }
+
+        assertTrueEventually(() -> {
+            assertEquals(keyCount, queryCache.size());
+            for (int i = 0; i < keyCount; i++) {
+                assertEquals(Integer.valueOf(finalValue), queryCache.get(i));
+            }
+        });
     }
 
     private static void assertCacheSizeEventuallyWithTryRecover(QueryCache cache, int expectedCacheSize) {

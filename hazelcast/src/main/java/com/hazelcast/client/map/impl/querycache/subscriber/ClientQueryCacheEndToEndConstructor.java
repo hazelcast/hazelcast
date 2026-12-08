@@ -51,18 +51,18 @@ public class ClientQueryCacheEndToEndConstructor extends AbstractQueryCacheEndTo
         InvokerWrapper invokerWrapper = context.getInvokerWrapper();
         ClientMessage response = (ClientMessage) invokerWrapper.invoke(publisherCreateMessage, urgent);
 
-        if (info.isIncludeValue()) {
-            Collection<Map.Entry<Data, Data>> result = ContinuousQueryPublisherCreateWithValueCodec.decodeResponse(response);
-            prepopulate(queryCache, result);
-        } else {
-            List<Data> result = ContinuousQueryPublisherCreateCodec.decodeResponse(response);
-            prepopulate(queryCache, result);
+        if (info.isPopulate()) {
+            if (info.isIncludeValue()) {
+                Collection<Map.Entry<Data, Data>> result = ContinuousQueryPublisherCreateWithValueCodec.decodeResponse(response);
+                prepopulate(queryCache, result);
+            } else {
+                List<Data> result = ContinuousQueryPublisherCreateCodec.decodeResponse(response);
+                prepopulate(queryCache, result);
+            }
         }
 
-        if (info.isPopulate()) {
-            ensureSubscriberAccumulatorCreated(info);
-            madePublishable(info.getMapName(), info.getCacheId(), urgent);
-        }
+        ensureSubscriberAccumulatorCreated(info);
+        madePublishable(info.getMapName(), info.getCacheId(), urgent);
     }
 
     private ClientMessage newPublisherCreateMessage(AccumulatorInfo info) {

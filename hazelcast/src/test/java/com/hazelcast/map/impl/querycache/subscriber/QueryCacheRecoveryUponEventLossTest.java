@@ -184,7 +184,7 @@ public class QueryCacheRecoveryUponEventLossTest extends HazelcastTestSupport {
     }
 
     @Test
-    public void testDuplicateEventDoesNotTriggerEventLost() {
+    public void testPublisherRestartLowerSequenceRaisesEventLost() {
         TestHazelcastInstanceFactory instanceFactory = createHazelcastInstanceFactory(1);
 
         String mapName = randomString();
@@ -205,13 +205,13 @@ public class QueryCacheRecoveryUponEventLossTest extends HazelcastTestSupport {
         assertTrueEventually(() -> assertEquals(5, queryCache.size()));
 
         SubscriberAccumulator accumulator = getSubscriberAccumulator(node, mapName, queryCache);
-        DefaultQueryCacheEventData staleEvent = new DefaultQueryCacheEventData();
-        staleEvent.setPartitionId(0);
-        staleEvent.setSequence(3L);
-        accumulator.accumulate(staleEvent);
+        DefaultQueryCacheEventData restartedEvent = new DefaultQueryCacheEventData();
+        restartedEvent.setPartitionId(0);
+        restartedEvent.setSequence(1L);
+        accumulator.accumulate(restartedEvent);
 
-        assertEquals(0, eventLostCount.get());
-        assertTrue(accumulator.getBrokenSequences().isEmpty());
+        assertTrueEventually(() -> assertEquals(1, eventLostCount.get()));
+        assertEquals(Long.valueOf(6L), accumulator.getBrokenSequences().get(0));
     }
 
     private Config createQueryCacheConfig(String mapName, String queryCacheName,

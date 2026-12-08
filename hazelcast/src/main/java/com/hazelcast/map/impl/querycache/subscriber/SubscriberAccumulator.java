@@ -103,13 +103,8 @@ public class SubscriberAccumulator extends BasicAccumulator<QueryCacheEventData>
     private void handleUnexpectedEvent(QueryCacheEventData event) {
         int partitionId = event.getPartitionId();
         long foundSequence = event.getSequence();
-        long currentSequence = sequenceProvider.getSequence(partitionId);
-        if (foundSequence <= currentSequence) {
-            return;
-        }
-
         // first add expected sequence to broken-sequences so tryRecover() replays the missing gap
-        long expectedSequence = currentSequence + 1L;
+        long expectedSequence = sequenceProvider.getSequence(partitionId) + 1L;
         Long prev = brokenSequences.putIfAbsent(partitionId, expectedSequence);
 
         // when prev != null, this means we already notified before
