@@ -16,6 +16,9 @@
 
 package com.hazelcast.map.impl.querycache.subscriber;
 
+import com.hazelcast.internal.metrics.DynamicMetricsProvider;
+import com.hazelcast.internal.metrics.MetricDescriptor;
+import com.hazelcast.internal.metrics.MetricsCollectionContext;
 import com.hazelcast.internal.util.ConstructorFunction;
 import com.hazelcast.internal.util.ContextMutexFactory;
 import com.hazelcast.internal.util.UuidUtil;
@@ -24,6 +27,10 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 
+import static com.hazelcast.internal.metrics.MetricDescriptorConstants.CQC_PREFIX;
+import static com.hazelcast.internal.metrics.MetricDescriptorConstants.CQC_TAG_CACHE;
+import static com.hazelcast.internal.metrics.MetricDescriptorConstants.CQC_TAG_MAP;
+import static com.hazelcast.internal.metrics.MetricDescriptorConstants.MAP_DISCRIMINATOR_NAME;
 import static com.hazelcast.internal.nio.IOUtil.closeResource;
 import static com.hazelcast.internal.util.ConcurrencyUtil.getOrPutIfAbsent;
 import static com.hazelcast.map.impl.querycache.subscriber.NullQueryCache.NULL_QUERY_CACHE;
@@ -33,7 +40,7 @@ import static com.hazelcast.map.impl.querycache.subscriber.NullQueryCache.NULL_Q
  * QueryCache} sub-system. As a result of that construction, we can
  * have a ready to use {@link com.hazelcast.map.QueryCache QueryCache}.
  */
-public class QueryCacheEndToEndProvider<K, V> {
+public class QueryCacheEndToEndProvider<K, V> implements DynamicMetricsProvider {
 
     private final ContextMutexFactory lifecycleMutexFactory;
     private final ConcurrentMap<String, ConcurrentMap<String, InternalQueryCache<K, V>>> queryCacheRegistryPerMap;
@@ -127,6 +134,17 @@ public class QueryCacheEndToEndProvider<K, V> {
         } finally {
             closeResource(mutex);
         }
+    }
+
+    @Override
+    public void provideDynamicMetrics(MetricDescriptor descriptor, MetricsCollectionContext context) {
+        queryCacheRegistryPerMap.forEach((mapName, cacheRegistry) -> {
+            cacheRegistry.forEach((cacheName, cache) -> context.collect(descriptor.copy()
+                    .withPrefix(CQC_PREFIX)
+                    .withDiscriminator(MAP_DISCRIMINATOR_NAME, mapName)
+                    .withTag(CQC_TAG_MAP, mapName)
+                    .withTag(CQC_TAG_CACHE, cacheName), cache));
+        });
     }
 
     // only used in tests
