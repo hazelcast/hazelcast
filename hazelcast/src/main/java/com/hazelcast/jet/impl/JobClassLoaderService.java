@@ -39,7 +39,6 @@ import java.nio.file.Paths;
 import java.security.AccessController;
 import java.security.PrivilegedAction;
 import java.util.Collections;
-import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -52,9 +51,7 @@ import static java.util.Collections.unmodifiableMap;
 
 public class JobClassLoaderService {
 
-    // The type of classLoaders field is CHM and not ConcurrentMap because we
-    // rely on specific semantics of computeIfAbsent. ConcurrentMap.computeIfAbsent
-    // does not guarantee at most one computation per key.
+    // Use ConcurrentHashMap to serialize classloader creation, acquisition and removal for each job.
     // key: jobId
     private final ConcurrentHashMap<Long, JobClassLoaders> classLoaders = new ConcurrentHashMap<>();
 
@@ -76,6 +73,8 @@ public class JobClassLoaderService {
      * Get or create a Job classloader for a job with given config.
      * <p>
      * It also creates processor classloaders if any are configured.
+     * Each execution-phase acquisition must be matched by a call to
+     * {@link #tryRemoveClassloadersForJob(long, JobPhase)}. The coordinator phase is tracked once per job.
      *
      * @param config job config to use to create the classloader
      * @param jobId  id of the job
@@ -94,7 +93,6 @@ public class JobClassLoaderService {
                     return result;
                 }
         );
-        jobClassLoaders.recordPhase(phase);
         return jobClassLoaders.jobClassLoader();
     }
 
@@ -232,8 +230,7 @@ public class JobClassLoaderService {
      * Try to remove and close/shutdown job classloader and any processor
      * classloaders for given job
      * <p>
-     * We keep track of phases where the classloader is used and remove
-     * the classloader only if there are no more phases left.
+     * Removes the classloaders when the coordinator and all execution attempts have released them.
      */
     public void tryRemoveClassloadersForJob(long jobId, JobPhase phase) {
         logger.finest("Try remove classloaders for jobId=%s, phase=%s", idToString(jobId), phase);
@@ -243,9 +240,9 @@ public class JobClassLoaderService {
                 return null;
             }
 
-            int phaseCount = jobClassLoaders.removePhase(phase);
-            if (phaseCount == 0) {
-                logger.finest("JobClassLoaders phaseCount = 0, removing classloaders for jobId=%s",
+            int referenceCount = jobClassLoaders.removePhase(phase);
+            if (referenceCount == 0) {
+                logger.finest("JobClassLoaders referenceCount = 0, removing classloaders for jobId=%s",
                         idToString(jobId));
                 Map<String, ClassLoader> processorCls = jobClassLoaders.processorCls();
                 if (processorCls != null) {
@@ -261,7 +258,7 @@ public class JobClassLoaderService {
                 JetDelegatingClassLoader jobClassLoader = jobClassLoaders.jobClassLoader();
                 jobClassLoader.shutdown();
 
-                logger.fine("Finish JobClassLoaders phaseCount = 0," +
+                logger.fine("Finish JobClassLoaders referenceCount = 0," +
                         " removing classloaders for jobId=%s", idToString(jobId));
                 // Removes the item from the map
                 return null;
@@ -300,22 +297,22 @@ public class JobClassLoaderService {
     }
 
     /**
-     * Keeps job classloader and potentially processor classloaders for a job.
+     * Holds the job classloader and any configured processor classloaders
+     * for one job on this member.
      * <p>
-     * Note:
-     * On master node there is a race between closing PMS and PS.
-     * We need to close the classloader only after both have been called.
-     * When we create JobClassLoaders we record that by calling {@link #recordPhase(JobPhase)} and
-     * when we release it we call {@link #removePhase(JobPhase)}
+     * An execution attempt for a regular job acquires a reference to deserialize
+     * its plan before it can reserve the job ID. It can therefore share these
+     * classloaders with a previous execution that is still cleaning up.
+     * The service closes the classloaders once the coordinator and all
+     * execution attempts have released their references.
      */
     private static class JobClassLoaders {
 
         private final JetDelegatingClassLoader jobClassLoader;
         private final Map<String, ClassLoader> processorCls;
 
-        // EnumSet is not thread-safe
-        // Interactions are synchronized on this. Its reference never leaks the JobClassLoaders instance.
-        private final EnumSet<JobPhase> phases = EnumSet.noneOf(JobPhase.class);
+        private boolean coordinatorPhase;
+        private int executionReferences;
 
         JobClassLoaders(
                 @Nonnull JetDelegatingClassLoader jobClassLoader,
@@ -337,26 +334,30 @@ public class JobClassLoaderService {
             return processorCls.get(key);
         }
 
-        public void recordPhase(JobPhase phase) {
-            synchronized (this) {
-                phases.add(phase);
+        public synchronized void recordPhase(JobPhase phase) {
+            if (phase == JobPhase.EXECUTION) {
+                executionReferences++;
+            } else {
+                coordinatorPhase = true;
             }
         }
 
-        public int removePhase(JobPhase phase) {
-            synchronized (this) {
-                phases.remove(phase);
-                return phases.size();
+        public synchronized int removePhase(JobPhase phase) {
+            if (phase == JobPhase.EXECUTION) {
+                assert executionReferences > 0 : "No execution classloader reference to release";
+                executionReferences--;
+            } else {
+                coordinatorPhase = false;
             }
+            return executionReferences + (coordinatorPhase ? 1 : 0);
         }
 
         @Override
-        public String toString() {
-            synchronized (this) {
-                return "JobClassLoaders{" +
-                        "phases=" + phases +
-                        '}';
-            }
+        public synchronized String toString() {
+            return "JobClassLoaders{" +
+                    "coordinatorPhase=" + coordinatorPhase +
+                    ", executionReferences=" + executionReferences +
+                    '}';
         }
     }
 }

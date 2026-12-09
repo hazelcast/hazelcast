@@ -22,6 +22,8 @@ import com.hazelcast.config.IndexConfig;
 import com.hazelcast.config.MaxSizePolicy;
 import com.hazelcast.config.QueryCacheConfig;
 import com.hazelcast.internal.eviction.EvictionListener;
+import com.hazelcast.internal.metrics.Probe;
+import com.hazelcast.internal.metrics.ProbeUnit;
 import com.hazelcast.internal.serialization.Data;
 import com.hazelcast.internal.serialization.InternalSerializationService;
 import com.hazelcast.map.IMap;
@@ -44,6 +46,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BiConsumer;
 
 import static com.hazelcast.core.EntryEventType.EVICTED;
@@ -72,10 +75,14 @@ abstract class AbstractInternalQueryCache<K, V> implements InternalQueryCache<K,
     protected final PartitioningStrategy partitioningStrategy;
     protected final InternalSerializationService ss;
     protected final Extractors extractors;
+
     /**
      * ID of registered listener on publisher side.
      */
     protected volatile UUID publisherListenerId;
+
+    @Probe(name = "numberOfEventsPublished", unit = ProbeUnit.COUNT)
+    private final AtomicLong numberOfEventsPublished = new AtomicLong();
 
     AbstractInternalQueryCache(String cacheId, String cacheName, QueryCacheConfig queryCacheConfig,
                                IMap delegate, QueryCacheContext context) {
@@ -144,10 +151,13 @@ abstract class AbstractInternalQueryCache<K, V> implements InternalQueryCache<K,
                 && size() == evictionConfig.getSize();
     }
 
+    void recordEventPublication() {
+        numberOfEventsPublished.incrementAndGet();
+    }
+
     private EvictionListener getEvictionListener() {
         return (EvictionListener<Object, QueryCacheRecord>) (queryCacheKey, record, wasExpired)
-                -> EventPublisherHelper.publishEntryEvent(context, mapName, cacheId,
-                queryCacheKey, null, record, EVICTED, extractors);
+                -> EventPublisherHelper.publishEntryEvent(this, queryCacheKey, null, record, EVICTED);
     }
 
     PartitioningStrategy getPartitioningStrategy() {

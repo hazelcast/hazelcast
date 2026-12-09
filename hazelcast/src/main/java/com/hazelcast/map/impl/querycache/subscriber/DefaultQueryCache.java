@@ -20,8 +20,11 @@ import com.hazelcast.cluster.Member;
 import com.hazelcast.config.IndexConfig;
 import com.hazelcast.config.QueryCacheConfig;
 import com.hazelcast.core.EntryEventType;
+import com.hazelcast.internal.metrics.Probe;
+import com.hazelcast.internal.metrics.ProbeUnit;
 import com.hazelcast.internal.serialization.Data;
 import com.hazelcast.internal.serialization.InternalSerializationService;
+import com.hazelcast.internal.util.Clock;
 import com.hazelcast.internal.util.ContextMutexFactory;
 import com.hazelcast.internal.util.FutureUtil;
 import com.hazelcast.internal.util.MapUtil;
@@ -43,6 +46,7 @@ import com.hazelcast.query.impl.Index;
 import com.hazelcast.query.impl.QueryEntry;
 import com.hazelcast.spi.impl.eventservice.EventFilter;
 
+import java.lang.invoke.VarHandle;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -53,15 +57,18 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicLong;
 
-import static com.hazelcast.query.impl.predicates.PredicateUtils.checkDoesNotContainPagingPredicate;
 import static com.hazelcast.internal.nio.IOUtil.closeResource;
+import static com.hazelcast.internal.tpcengine.util.ReflectionUtil.findVarHandle;
+import static com.hazelcast.internal.util.ConcurrencyUtil.setMax;
 import static com.hazelcast.internal.util.FutureUtil.waitWithDeadline;
 import static com.hazelcast.internal.util.Preconditions.checkNoNullInside;
 import static com.hazelcast.internal.util.Preconditions.checkNotNull;
 import static com.hazelcast.map.impl.querycache.subscriber.AbstractQueryCacheEndToEndConstructor.OPERATION_WAIT_TIMEOUT_MINUTES;
 import static com.hazelcast.map.impl.querycache.subscriber.EventPublisherHelper.publishEntryEvent;
 import static com.hazelcast.map.impl.querycache.subscriber.QueryCacheRequest.newQueryCacheRequest;
+import static com.hazelcast.query.impl.predicates.PredicateUtils.checkDoesNotContainPagingPredicate;
 import static java.lang.Boolean.TRUE;
 import static java.util.concurrent.TimeUnit.MINUTES;
 
@@ -75,6 +82,17 @@ import static java.util.concurrent.TimeUnit.MINUTES;
 @SuppressWarnings({"checkstyle:methodcount", "checkstyle:classfanoutcomplexity"})
 class DefaultQueryCache<K, V> extends AbstractInternalQueryCache<K, V> {
 
+    private static final VarHandle LAST_ACCESS_TIME = findVarHandle("lastAccessTime", long.class);
+
+    @Probe(name = "creationTime", unit = ProbeUnit.MS)
+    private final long creationTime = Clock.currentTimeMillis();
+
+    @Probe(name = "getCount", unit = ProbeUnit.COUNT)
+    private final AtomicLong getCount = new AtomicLong();
+
+    @Probe(name = "lastAccessTime", unit = ProbeUnit.MS)
+    private volatile long lastAccessTime;
+
     DefaultQueryCache(String cacheId, String cacheName, QueryCacheConfig queryCacheConfig,
                       IMap delegate, QueryCacheContext context) {
         super(cacheId, cacheName, queryCacheConfig, delegate, context);
@@ -87,8 +105,8 @@ class DefaultQueryCache<K, V> extends AbstractInternalQueryCache<K, V> {
 
     @Override
     public void prepopulate(Iterator<Map.Entry<Data, Data>> entries) {
-        recordStore.addBatch(entries, (entry, oldRecord) -> publishEntryEvent(context, mapName, cacheId,
-                entry.getKey(), entry.getValue(), oldRecord, EntryEventType.ADDED, extractors));
+        recordStore.addBatch(entries, (entry, oldRecord) -> publishEntryEvent(this,
+                entry.getKey(), entry.getValue(), oldRecord, EntryEventType.ADDED));
     }
 
     /**
@@ -105,8 +123,7 @@ class DefaultQueryCache<K, V> extends AbstractInternalQueryCache<K, V> {
                 : recordStore.addWithoutEvictionCheck(queryCacheKey, valueData);
 
         if (eventType != null) {
-            publishEntryEvent(context, mapName, cacheId,
-                    queryCacheKey, valueData, oldRecord, eventType, extractors);
+            publishEntryEvent(this, queryCacheKey, valueData, oldRecord, eventType);
         }
     }
 
@@ -121,8 +138,7 @@ class DefaultQueryCache<K, V> extends AbstractInternalQueryCache<K, V> {
             return;
         }
         if (eventType != null) {
-            publishEntryEvent(context, mapName, cacheId, queryCacheKey,
-                    null, oldRecord, eventType, extractors);
+            publishEntryEvent(this, queryCacheKey, null, oldRecord, eventType);
         }
     }
 
@@ -264,6 +280,7 @@ class DefaultQueryCache<K, V> extends AbstractInternalQueryCache<K, V> {
         checkNotNull(key, "key cannot be null");
 
         Object queryCacheKey = recordStore.toQueryCacheKey(key);
+        recordAccess();
         return recordStore.containsKey(queryCacheKey);
     }
 
@@ -271,6 +288,7 @@ class DefaultQueryCache<K, V> extends AbstractInternalQueryCache<K, V> {
     public boolean containsValue(Object value) {
         checkNotNull(value, "value cannot be null");
 
+        recordAccess();
         return recordStore.containsValue(value);
     }
 
@@ -278,6 +296,8 @@ class DefaultQueryCache<K, V> extends AbstractInternalQueryCache<K, V> {
     public V get(Object key) {
         checkNotNull(key, "key cannot be null");
 
+        recordAccess();
+        getCount.incrementAndGet();
         Object queryCacheKey = recordStore.toQueryCacheKey(key);
         QueryCacheRecord record = recordStore.get(queryCacheKey);
         // this is not a known key for the scope of this query-cache.
@@ -299,6 +319,9 @@ class DefaultQueryCache<K, V> extends AbstractInternalQueryCache<K, V> {
     public Map<K, V> getAll(Set<K> keys) {
         checkNotNull(keys, "keys cannot be null");
         checkNoNullInside(keys, "supplied key-set cannot contain null key");
+
+        recordAccess();
+        getCount.incrementAndGet();
 
         if (keys.isEmpty()) {
             return Collections.emptyMap();
@@ -339,6 +362,7 @@ class DefaultQueryCache<K, V> extends AbstractInternalQueryCache<K, V> {
     public Set<K> keySet(Predicate predicate) {
         checkNotNull(predicate, "Predicate cannot be null!");
 
+        recordAccess();
         return scanAndGetResult(predicate, ResultType.KEY);
     }
 
@@ -346,6 +370,7 @@ class DefaultQueryCache<K, V> extends AbstractInternalQueryCache<K, V> {
     public Collection<V> values(Predicate predicate) {
         checkNotNull(predicate, "Predicate cannot be null!");
 
+        recordAccess();
         if (!includeValue) {
             return Collections.emptySet();
         }
@@ -357,6 +382,7 @@ class DefaultQueryCache<K, V> extends AbstractInternalQueryCache<K, V> {
     public Set<Map.Entry<K, V>> entrySet(Predicate predicate) {
         checkNotNull(predicate, "Predicate cannot be null!");
 
+        recordAccess();
         return scanAndGetResult(predicate, ResultType.ENTRY);
     }
 
@@ -365,7 +391,22 @@ class DefaultQueryCache<K, V> extends AbstractInternalQueryCache<K, V> {
         return recordStore.isEmpty();
     }
 
+    private void recordAccess() {
+        setMax(this, LAST_ACCESS_TIME, Clock.currentTimeMillis());
+    }
+
+    @Probe(name = "lastUpdateTime", unit = ProbeUnit.MS)
+    long getLastUpdateTime() {
+        return recordStore.getLastUpdateTime();
+    }
+
+    @Probe(name = "heapCost", unit = ProbeUnit.BYTES)
+    long getHeapCost() {
+        return recordStore.getHeapCost();
+    }
+
     @Override
+    @Probe(name = "entryCount", unit = ProbeUnit.COUNT)
     public int size() {
         return recordStore.size();
     }

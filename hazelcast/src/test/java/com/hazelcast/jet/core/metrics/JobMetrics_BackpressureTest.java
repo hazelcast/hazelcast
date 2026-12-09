@@ -35,7 +35,6 @@ import org.junit.Test;
 import org.junit.experimental.categories.Category;
 
 import javax.annotation.Nonnull;
-
 import java.util.Collection;
 import java.util.concurrent.atomic.AtomicLong;
 

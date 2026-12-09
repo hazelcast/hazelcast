@@ -25,14 +25,21 @@ import com.hazelcast.internal.serialization.SerializationService;
 class ObjectQueryCacheRecord extends AbstractQueryCacheRecord {
 
     private final Object value;
+    private final int serializedValueSize;
 
     ObjectQueryCacheRecord(Data valueData, SerializationService serializationService) {
         this.value = serializationService.toObject(valueData);
+        this.serializedValueSize = valueData == null ? 0 : valueData.dataSize();
     }
 
     @Override
     public Object getValue() {
         return value;
+    }
+
+    @Override
+    public long getHeapCost() {
+        return RECORD_HEAP_COST + Integer.BYTES + serializedValueSize;
     }
 
     @Override

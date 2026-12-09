@@ -16,23 +16,28 @@
 
 package com.hazelcast.jet.pulsar.sql;
 
-import org.apache.avro.Schema;
-import org.apache.avro.reflect.ReflectData;
-
 import java.io.Serializable;
 import java.util.Objects;
 
-public class AvroUser implements Serializable {
-    public static final Schema SCHEMA = ReflectData.get().getSchema(AvroUser.class);
-
+public class TestBasicUser implements Serializable {
+    private int id;
     private String name;
     private Integer favoriteNumber;
 
-    public AvroUser() { }
+    public TestBasicUser() { }
 
-    public AvroUser(String name, Integer favoriteNumber) {
+    public TestBasicUser(int id, String name, Integer favoriteNumber) {
+        this.id = id;
         this.name = name;
         this.favoriteNumber = favoriteNumber;
+    }
+
+    public int getId() {
+        return id;
+    }
+
+    public void setId(int id) {
+        this.id = id;
     }
 
     public String getName() {
@@ -52,27 +57,22 @@ public class AvroUser implements Serializable {
     }
 
     @Override
-    public boolean equals(Object obj) {
-        if (this == obj) {
-            return true;
-        }
-        if (obj == null || getClass() != obj.getClass()) {
+    public boolean equals(Object o) {
+        if (!(o instanceof TestBasicUser testUser)) {
             return false;
         }
-        AvroUser that = (AvroUser) obj;
-        return Objects.equals(name, that.name) && Objects.equals(favoriteNumber, that.favoriteNumber);
+        return id == testUser.id && Objects.equals(name, testUser.name)
+                   && Objects.equals(favoriteNumber, testUser.favoriteNumber);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(name, favoriteNumber);
+        return Objects.hash(id, name, favoriteNumber);
     }
 
     @Override
     public String toString() {
-        return "User{" +
-                "name='" + name + '\'' +
-                ", favoriteNumber=" + favoriteNumber +
-                '}';
+        return "TestUser{" + "id=" + id + ", name='" + name + '\'' + ", favoriteNumber=" + favoriteNumber
+                   + '}';
     }
 }

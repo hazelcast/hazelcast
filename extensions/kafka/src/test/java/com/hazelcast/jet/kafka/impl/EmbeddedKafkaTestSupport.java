@@ -20,22 +20,18 @@ import org.apache.kafka.common.test.KafkaClusterTestKit;
 import org.apache.kafka.common.test.TestKitNodes;
 
 import java.io.IOException;
-import java.nio.file.Files;
 import java.util.HashMap;
 import java.util.Map;
 
 import static com.hazelcast.internal.nio.IOUtil.closeResource;
 
 class EmbeddedKafkaTestSupport extends KafkaTestSupport {
-    private static final String BROKER_HOST = "127.0.0.1";
     private KafkaClusterTestKit cluster;
 
     @Override
     protected String createKafkaCluster0(Map<String, String> properties) throws IOException {
         Map<String, String> brokerProps = new HashMap<>();
         brokerProps.put("broker.id", "0");
-        brokerProps.put("log.dirs", Files.createTempDirectory("kafka-").toAbsolutePath().toString());
-        brokerProps.put("listeners", "PLAINTEXT://" + BROKER_HOST + ":0");
         brokerProps.put("offsets.topic.replication.factor", "1");
         brokerProps.put("offsets.topic.num.partitions", "1");
         // we need this due to avoid OOME while running tests, see https://issues.apache.org/jira/browse/KAFKA-3872
@@ -57,6 +53,7 @@ class EmbeddedKafkaTestSupport extends KafkaTestSupport {
 
         try {
             this.cluster = new KafkaClusterTestKit.Builder(nodes).build();
+            cluster.format();
             cluster.startup();
             cluster.waitForReadyBrokers();
         } catch (Exception e) {

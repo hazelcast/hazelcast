@@ -184,7 +184,7 @@ public enum PutOpSteps implements IMapOpStep {
                 recordStore.updateRecord0(record, state.getNow(), state.getStaticParams().isCountAsAccess());
                 Object oldValue = recordStore.updateMemory(record, state.getKey(), state.getOldValue(), state.getNewValue(),
                         state.isChangeExpiryOnUpdate(), state.getTtl(), state.getMaxIdle(), UNSET,
-                        state.getNow(), state.getStaticParams().isBackup());
+                        state.getNow(), state.getStaticParams().isBackup(), state.getStaticParams().isSetTtl());
                 state.setOldValue(oldValue);
             }
 

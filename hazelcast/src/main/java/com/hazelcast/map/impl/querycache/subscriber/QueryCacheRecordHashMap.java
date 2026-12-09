@@ -20,10 +20,18 @@ import com.hazelcast.internal.eviction.Evictable;
 import com.hazelcast.internal.eviction.EvictionCandidate;
 import com.hazelcast.internal.eviction.EvictionListener;
 import com.hazelcast.internal.eviction.impl.strategy.sampling.SampleableEvictableStore;
+import com.hazelcast.internal.serialization.Data;
 import com.hazelcast.internal.serialization.SerializableByConvention;
 import com.hazelcast.internal.serialization.SerializationService;
+import com.hazelcast.internal.util.Clock;
 import com.hazelcast.internal.util.SampleableConcurrentHashMap;
 import com.hazelcast.map.impl.querycache.subscriber.record.QueryCacheRecord;
+
+import java.lang.invoke.VarHandle;
+import java.util.concurrent.atomic.LongAdder;
+
+import static com.hazelcast.internal.tpcengine.util.ReflectionUtil.findVarHandle;
+import static com.hazelcast.internal.util.ConcurrencyUtil.setMax;
 
 /**
  * Evictable concurrent hash map implementation.
@@ -35,11 +43,66 @@ import com.hazelcast.map.impl.querycache.subscriber.record.QueryCacheRecord;
 public class QueryCacheRecordHashMap extends SampleableConcurrentHashMap<Object, QueryCacheRecord>
         implements SampleableEvictableStore<Object, QueryCacheRecord> {
 
+    private static final VarHandle LAST_UPDATE_TIME = findVarHandle("lastUpdateTime", long.class);
+
     private final SerializationService serializationService;
+    private final LongAdder heapCost = new LongAdder();
+    private volatile long lastUpdateTime;
 
     public QueryCacheRecordHashMap(SerializationService serializationService, int initialCapacity) {
         super(initialCapacity);
         this.serializationService = serializationService;
+    }
+
+    @Override
+    public QueryCacheRecord put(Object key, QueryCacheRecord record) {
+        QueryCacheRecord oldRecord = super.put(key, record);
+        long costDelta = oldRecord == null ? keyHeapCost(key) : -oldRecord.getHeapCost();
+        heapCost.add(record.getHeapCost() + costDelta);
+        recordUpdate();
+        return oldRecord;
+    }
+
+    @Override
+    public QueryCacheRecord remove(Object key) {
+        QueryCacheRecord oldRecord = super.remove(key);
+        if (oldRecord != null) {
+            heapCost.add(-oldRecord.getHeapCost() - keyHeapCost(key));
+            recordUpdate();
+        }
+        return oldRecord;
+    }
+
+    /**
+     * Removes entries one by one, so each removal subtracts its own heap cost. An entry put concurrently is
+     * either removed together with its cost or kept with it, so no locking against puts is needed.
+     */
+    @Override
+    public void clear() {
+        for (Object key : keySet()) {
+            remove(key);
+        }
+        recordUpdate();
+    }
+
+    long getLastUpdateTime() {
+        return lastUpdateTime;
+    }
+
+    /**
+     * Estimates stored records, serialized keys and values. Object values use their serialized length as an estimate.
+     */
+    long getHeapCost() {
+        // A concurrent removal's delta can be applied before its corresponding insertion's delta.
+        return Math.max(0, heapCost.sum());
+    }
+
+    private static long keyHeapCost(Object key) {
+        return key instanceof Data data ? data.getHeapCost() : 0;
+    }
+
+    private void recordUpdate() {
+        setMax(this, LAST_UPDATE_TIME, Clock.currentTimeMillis());
     }
 
     /**

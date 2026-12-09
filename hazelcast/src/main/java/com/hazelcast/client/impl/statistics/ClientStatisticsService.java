@@ -95,6 +95,10 @@ public class ClientStatisticsService {
         metricsRegistry.registerDynamicMetricsProvider(new ClusterConnectionMetricsProvider(client.getConnectionManager()));
         client.getMetricsRegistry().registerDynamicMetricsProvider(new NearCacheMetricsProvider(client.getProxyManager()));
 
+        metricsRegistry.registerDynamicMetricsProvider((descriptor, context) ->
+                client.getQueryCacheContext().getSubscriberContext().getEndToEndQueryCacheProvider()
+                        .provideDynamicMetrics(descriptor, context));
+
         long periodSeconds = metricsConfig.getCollectionFrequencySeconds();
 
         // Note that the OperatingSystemMetricSet and RuntimeMetricSet are already registered during client start,

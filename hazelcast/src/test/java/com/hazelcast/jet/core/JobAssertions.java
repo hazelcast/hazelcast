@@ -60,6 +60,13 @@ public class JobAssertions extends AbstractAssert<JobAssertions, Job> {
     }
 
     /**
+     * Creates new assertions object for given job.
+     */
+    public static JobAssertions assertThatJob(Job job) {
+        return new JobAssertions(job, JobAssertions.class);
+    }
+
+    /**
      * Asserts that the {@code job} has an {@link ExecutionContext} on the
      * given {@code instance}.
      */

@@ -123,8 +123,7 @@ public class SubscriberAccumulator extends BasicAccumulator<QueryCacheEventData>
                         expectedSequence, foundSequence, queryCache.size()));
             }
 
-            publishEventLost(context, info.getMapName(), info.getCacheId(),
-                    event.getPartitionId(), queryCache.getExtractors());
+            publishEventLost(queryCache, event.getPartitionId());
         }
     }
 

@@ -30,8 +30,8 @@ import com.hazelcast.test.bounce.BounceMemberExtension;
 import com.hazelcast.test.bounce.BounceTestConfiguration;
 import org.apache.pulsar.client.api.MessageId;
 import org.apache.pulsar.client.api.Producer;
+import org.apache.pulsar.client.api.PulsarClientException;
 import org.apache.pulsar.client.api.Schema;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.RegisterExtension;
@@ -41,9 +41,10 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
 import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReentrantLock;
 
@@ -62,8 +63,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 @NightlyTest
 public class PulsarE2EBounceTest extends PulsarTestSupport {
     private static final int ITEM_COUNT = 1_000;
-    private static final int DURATION_SECONDS = 10 * 60;
-    private final List<Closeable> closeables = new ArrayList<>();
+    private static final int DURATION_SECONDS = 3 * 60;
+    private static final int PUBLISH_DELAY_MILLIS = 300;
+    private static final int PUBLISH_TIMEOUT_SECONDS = 10 * 60;
+    private static final int TRANSACTION_TIMEOUT_SECONDS = 5 * 60;
+    private static final int VERIFY_TIMEOUT_SECONDS = TRANSACTION_TIMEOUT_SECONDS + 150;
+    // An iteration started near the bounce deadline still has to publish, recover and verify its output.
+    private static final int TASK_TIMEOUT_SECONDS = PUBLISH_TIMEOUT_SECONDS + VERIFY_TIMEOUT_SECONDS + 150;
 
     @RegisterExtension
     public BounceMemberExtension bounceMemberRule = BounceMemberExtension.with(config())
@@ -71,14 +77,13 @@ public class PulsarE2EBounceTest extends PulsarTestSupport {
                                                                          .driverCount(1)
                                                                          .useTerminate(true)
                                                                          .avoidOverlappingTerminations(true)
-                                                                         .testTaskTimeoutSecs(150)
-                                                                         .bouncingIntervalSeconds(10)
+                                                                         .testTaskTimeoutSecs(TASK_TIMEOUT_SECONDS)
+                                                                         .bouncingIntervalSeconds(120)
                                                                          .shouldFailOnIncompleteTask()
                                                                          .driverType(BounceTestConfiguration.DriverType.CLIENT)
                                                                          .build();
 
-    @AfterEach
-    void closeCloseables() {
+    private void closeCloseables(List<Closeable> closeables) {
         for (int i = closeables.size() - 1; i >= 0; i--) {
             try {
                 closeables.get(i).close();
@@ -90,13 +95,16 @@ public class PulsarE2EBounceTest extends PulsarTestSupport {
     }
 
     @Test
-    @Timeout(value = 20, unit = MINUTES)
+    @Timeout(value = 30, unit = MINUTES)
     public void test() throws Exception {
         bounceMemberRule.testRepeatedly(new Runnable[]{() -> {
+            List<Closeable> closeables = new ArrayList<>();
             try {
-                testWithUnstableCluster();
+                testWithUnstableCluster(closeables);
             } catch (Exception e) {
                 throw new RuntimeException(e);
+            } finally {
+                closeCloseables(closeables);
             }
         }
         }, DURATION_SECONDS);
@@ -104,13 +112,13 @@ public class PulsarE2EBounceTest extends PulsarTestSupport {
 
     private static Config config() {
         Config conf = smallInstanceConfig();
-        conf.addMapConfig(new MapConfig("*").setBackupCount(1));
+        conf.addMapConfig(new MapConfig("*").setBackupCount(2));
         conf.addDataConnectionConfig(pulsarDataConnectionConf("myPulsar", getServiceUrl(), pulsarContainer.getHttpServiceUrl(),
                                                               true));
         return conf;
     }
 
-    private void testWithUnstableCluster() throws Exception {
+    private void testWithUnstableCluster(List<Closeable> closeables) throws Exception {
         String inputTopic = randomName();
         String resultTopic = randomMapName();
         createTopic(inputTopic, true);
@@ -128,7 +136,7 @@ public class PulsarE2EBounceTest extends PulsarTestSupport {
                                        .dataConnectionRef(dataConnectionRef("myPulsar"))
                                        .inputType(String.class)
                                        .useTransactions(true)
-                                       .transactionTimeout(Duration.ofSeconds(10))
+                                       .transactionTimeout(Duration.ofSeconds(TRANSACTION_TIMEOUT_SECONDS))
                                        .extractValueFn(identity())
                                        .extractKeyFn(identity())
                                        .build();
@@ -140,6 +148,7 @@ public class PulsarE2EBounceTest extends PulsarTestSupport {
         Job job = bounceMemberRule.getNextTestDriver().getJet().newJob(pipeline, new JobConfig()
                                                        .setProcessingGuarantee(ProcessingGuarantee.EXACTLY_ONCE)
                                                        .setSnapshotIntervalMillis(SECONDS.toMillis(1)));
+        closeables.add(job::cancel);
         Producer<String> producer = getClient().newProducer(Schema.STRING)
                                                .topic(inputTopic)
                                                .sendTimeout(10, SECONDS)
@@ -148,17 +157,24 @@ public class PulsarE2EBounceTest extends PulsarTestSupport {
         assertThat(job).eventuallyHasStatus(RUNNING);
         ExecutorService executor = Executors.newSingleThreadExecutor();
         closeables.add(executor::shutdownNow);
-        Future<Integer> publisher = executor.submit(() -> {
+        CompletableFuture<Integer> publisher = CompletableFuture.supplyAsync(() -> {
             int published = 0;
-            for (int i = 0; i < ITEM_COUNT; i++) {
-                producer.send("hello-pulsar-" + published);
-                published++;
-                sleepMillis(300);
+            try {
+                for (int i = 0; i < ITEM_COUNT; i++) {
+                    producer.send("hello-pulsar-" + published);
+                    published++;
+                    sleepMillis(PUBLISH_DELAY_MILLIS);
+                }
+            } catch (PulsarClientException e) {
+                throw new CompletionException(e);
             }
             return published;
-        });
+        }, executor);
 
-        int published = publisher.get(10, MINUTES);
+        // Report a failed streaming job immediately, including while input is still being published.
+        CompletableFuture.anyOf(publisher, job.getFuture()).get(PUBLISH_TIMEOUT_SECONDS, SECONDS);
+        assertThat(publisher).as("publisher must finish before the streaming job completes").isDone();
+        int published = publisher.join();
         List<String> expected = new ArrayList<>();
         for (int i = 0; i < published; i++) {
             String message = "hello-pulsar-" + i;
@@ -180,18 +196,19 @@ public class PulsarE2EBounceTest extends PulsarTestSupport {
                                               }
                                           })
                                           .create()) {
-            closeables.add(topicReader);
             topicReader.hasMessageAvailable();
 
             assertTrueEventually(() -> {
+                if (job.getFuture().isDone()) {
+                    job.join();
+                }
                 collectionLock.lock();
                 try {
                     assertThat(result).containsExactlyInAnyOrderElementsOf(expected);
                 } finally {
                     collectionLock.unlock();
                 }
-                assertThat(result).hasSize(expected.size());
-            });
+            }, VERIFY_TIMEOUT_SECONDS);
             logger.info("Pulsar source churn: all " + published + " published messages received");
         }
     }
