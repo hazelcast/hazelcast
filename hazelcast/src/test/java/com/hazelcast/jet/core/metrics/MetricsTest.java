@@ -61,6 +61,7 @@ import static com.hazelcast.jet.core.JobStatus.RUNNING;
 import static com.hazelcast.jet.core.processor.SinkProcessors.writeListP;
 import static com.hazelcast.jet.pipeline.ServiceFactories.nonSharedService;
 import static java.util.Arrays.asList;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
@@ -443,22 +444,27 @@ public class MetricsTest extends JetTestSupport {
                         .setProcessingGuarantee(EXACTLY_ONCE)
                         .setSnapshotIntervalMillis(100));
         assertThat(job).eventuallyHasStatus(RUNNING);
-        JobMetrics metrics = assertJobHasExecutionMetricsEventually(job);
 
-        assertSourceSinkTags(metrics, "src", true, true, false);
-        assertSourceSinkTags(metrics, "mid", true, false, false);
-        assertSourceSinkTags(metrics, "sink", true, false, true);
+        assertTrueEventually(() -> {
+            var metrics = job.getMetrics();
+            assertThat(metrics).isNotNull();
+            assertSourceSinkTags(metrics, "src", true, true, false);
+            assertSourceSinkTags(metrics, "mid", true, false, false);
+            assertSourceSinkTags(metrics, "sink", true, false, true);
+        }, 240);
 
         // Restart after a snapshot, so that the job will restart from a snapshot. Check the source/sink tags afterward.
         waitForFirstSnapshot(new JobRepository(instance), job.getId(), 10, true);
         job.restart();
 
         assertThat(job).eventuallyHasStatus(RUNNING);
-        metrics = assertJobHasExecutionMetricsEventually(job);
-
-        assertSourceSinkTags(metrics, "src", false, true, false);
-        assertSourceSinkTags(metrics, "mid", false, false, false);
-        assertSourceSinkTags(metrics, "sink", false, false, true);
+        assertTrueEventually(() -> {
+            var metrics = job.getMetrics();
+            assertThat(metrics).isNotNull();
+            assertSourceSinkTags(metrics, "src", false, true, false);
+            assertSourceSinkTags(metrics, "mid", false, false, false);
+            assertSourceSinkTags(metrics, "sink", false, false, true);
+        });
     }
 
     @Test
@@ -473,11 +479,14 @@ public class MetricsTest extends JetTestSupport {
                         .setProcessingGuarantee(EXACTLY_ONCE)
                         .setSnapshotIntervalMillis(100));
         assertThat(job).eventuallyHasStatus(RUNNING);
-        JobMetrics metrics = assertJobHasExecutionMetricsEventually(job);
-        Measurement measurement = metrics.filter(MetricTags.VERTEX, "sink")
-                                         .get(MetricNames.EMITTED_COUNT)
-                                         .get(0);
-        assertEquals("NoopP", measurement.tag(MetricTags.PROCESSOR_TYPE));
+        assertTrueEventually(() -> {
+            JobMetrics metrics = job.getMetrics();
+            List<Measurement> measurements = metrics.filter(MetricTags.VERTEX, "sink")
+                                                    .get(MetricNames.EMITTED_COUNT);
+            assertThat(measurements).isNotEmpty();
+            Measurement measurement = measurements.get(0);
+            assertEquals("NoopP", measurement.tag(MetricTags.PROCESSOR_TYPE));
+        });
     }
 
     public static JobMetrics assertJobHasExecutionMetricsEventually(Job job) {
@@ -490,8 +499,9 @@ public class MetricsTest extends JetTestSupport {
     private void assertSourceSinkTags(JobMetrics metrics, String vertexName, boolean beforeRestart,
                                       boolean expectedSource, boolean expectedSink) {
         // get an arbitrary measurement for the vertex, we'll assert the tag only
-        Measurement measurement = metrics.filter(MetricTags.VERTEX, vertexName)
-                                         .get(MetricNames.EMITTED_COUNT)
+        List<Measurement> measurements = metrics.filter(MetricTags.VERTEX, vertexName).get(MetricNames.EMITTED_COUNT);
+        assertThat(measurements).isNotEmpty();
+        Measurement measurement = measurements
                                          .get(0);
 
         assertEquals("vertex=" + vertexName + ", metric=" + MetricTags.SOURCE + ", beforeRestart=" + beforeRestart,
