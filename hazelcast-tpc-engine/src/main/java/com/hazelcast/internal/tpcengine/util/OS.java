@@ -72,8 +72,8 @@ public final class OS {
         try {
             return Integer.parseInt(versionTokens[0]);
         } catch (NumberFormatException e) {
-            return -1;
         }
+        return -1;
     }
 
     static int linuxMinorVersion0(String version, boolean isLinux) {
