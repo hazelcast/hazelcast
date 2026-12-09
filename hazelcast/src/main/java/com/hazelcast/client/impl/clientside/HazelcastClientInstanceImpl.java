@@ -944,8 +944,15 @@ public class HazelcastClientInstanceImpl implements HazelcastClientInstance, Ser
     }
 
     public void sendStateToCluster() throws ExecutionException, InterruptedException {
+        sendStateToCluster(null);
+    }
+
+    public void sendStateToCluster(Runnable onSchemasSent) throws ExecutionException, InterruptedException {
         userCodeDeploymentService.deploy(this);
         schemaService.sendAllSchemas();
+        if (onSchemasSent != null) {
+            onSchemasSent.run();
+        }
         queryCacheContext.recreateAllCaches();
         proxyManager.createDistributedObjectsOnCluster();
     }

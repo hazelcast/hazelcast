@@ -198,6 +198,8 @@ public class TcpClientConnectionManager implements ClientConnectionManager, Memb
     private final Object clientStateMutex = new Object();
     private final ConcurrentMap<UUID, TcpClientConnection> activeConnections = new ConcurrentHashMap<>();
     private volatile ClientState clientState = ClientState.INITIAL;
+    private volatile boolean schemasSentOnCluster;
+    private long connectionEpoch;
     private volatile boolean connectToClusterTaskSubmitted;
     private boolean establishedInitialClusterConnection;
 
@@ -476,6 +478,8 @@ public class TcpClientConnectionManager implements ClientConnectionManager, Memb
 
         synchronized (clientStateMutex) {
             if (activeConnections.isEmpty()) {
+                schemasSentOnCluster = false;
+                connectionEpoch++;
                 clientState = ClientState.SWITCHING_CLUSTER;
             } else {
                 //ConnectToAllClusterMembersTask connected back to the same cluster
@@ -657,6 +661,11 @@ public class TcpClientConnectionManager implements ClientConnectionManager, Memb
     @Override
     public boolean clientInitializedOnCluster() {
         return clientState == ClientState.INITIALIZED_ON_CLUSTER;
+    }
+
+    @Override
+    public boolean areCompactSchemasSentToCluster() {
+        return clientInitializedOnCluster() || schemasSentOnCluster;
     }
 
     Collection<Address> getPossibleMemberAddresses(AddressProvider addressProvider) {
@@ -913,6 +922,8 @@ public class TcpClientConnectionManager implements ClientConnectionManager, Memb
                         fireLifecycleEvent(LifecycleState.CLIENT_DISCONNECTED);
                     }
 
+                    schemasSentOnCluster = false;
+                    connectionEpoch++;
                     clientState = ClientState.DISCONNECTED_FROM_CLUSTER;
                     triggerClusterReconnection();
                 }
@@ -1085,6 +1096,8 @@ public class TcpClientConnectionManager implements ClientConnectionManager, Memb
             updateClusterViewMetaDataIfAvailable(connection, response);
 
             if (connectionsEmpty) {
+                schemasSentOnCluster = false;
+                connectionEpoch++;
                 // The first connection that opens a connection to the new cluster should set `currentClusterId`.
                 // This one will initiate `initializeClientOnCluster` if necessary.
                 clientClusterService.onClusterConnect(newClusterId);
@@ -1333,6 +1346,7 @@ public class TcpClientConnectionManager implements ClientConnectionManager, Memb
     private void initializeClientOnCluster(@Nonnull UUID targetClusterId) {
         // submitted inside synchronized(clientStateMutex)
         try {
+            long currentEpoch;
             synchronized (clientStateMutex) {
                 UUID clusterId = clientClusterService.getClusterId();
                 if (!targetClusterId.equals(clusterId)) {
@@ -1340,9 +1354,11 @@ public class TcpClientConnectionManager implements ClientConnectionManager, Memb
                             + " Because switched to a new cluster: " + clusterId);
                     return;
                 }
+                schemasSentOnCluster = false;
+                currentEpoch = connectionEpoch;
             }
 
-            client.sendStateToCluster();
+            client.sendStateToCluster(() -> markSchemasSent(targetClusterId, currentEpoch));
 
             synchronized (clientStateMutex) {
                 UUID clusterId = clientClusterService.getClusterId();
@@ -1371,6 +1387,19 @@ public class TcpClientConnectionManager implements ClientConnectionManager, Memb
 
                     executor.execute(() -> initializeClientOnCluster(targetClusterId));
                 }
+            }
+        }
+    }
+
+    private void markSchemasSent(@Nonnull UUID targetClusterId, long expectedEpoch) {
+        synchronized (clientStateMutex) {
+            UUID clusterId = clientClusterService.getClusterId();
+            if (targetClusterId.equals(clusterId)
+                    && connectionEpoch == expectedEpoch
+                    && !activeConnections.isEmpty()
+                    && clientState != ClientState.DISCONNECTED_FROM_CLUSTER
+                    && clientState != ClientState.SWITCHING_CLUSTER) {
+                schemasSentOnCluster = true;
             }
         }
     }
