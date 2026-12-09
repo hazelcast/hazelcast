@@ -275,6 +275,26 @@ public class ProcessorTaskletTest_Watermarks {
     }
 
     @Test
+    public void when_duplicateIdleMessageAfterAllEdgesIdle_then_ignored() {
+        MockInboundStream instream1 = new MockInboundStream(0, asList(wm(42), IDLE_MESSAGE), 1000);
+        MockInboundStream instream2 = new MockInboundStream(0, singletonList(IDLE_MESSAGE), 1000);
+        MockOutboundStream outstream1 = new MockOutboundStream(0, 128);
+        instreams.add(instream1);
+        instreams.add(instream2);
+        outstreams.add(outstream1);
+        ProcessorTasklet tasklet = createTasklet();
+
+        callUntil(tasklet);
+        assertEquals(asList("ord=0,key=0,time=42,seq=0", "key=0,time=42,seq=0", IDLE_MESSAGE),
+                outstream1.getBuffer());
+        outstream1.getBuffer().clear();
+
+        instream1.push(IDLE_MESSAGE);
+        callUntil(tasklet);
+        assertEquals(emptyList(), outstream1.getBuffer());
+    }
+
+    @Test
     public void when_oneEdgeWaitsForWmAndThenDone_then_wmForwarded() {
         MockInboundStream instream1 = new MockInboundStream(0, singletonList(wm(100)), 1000);
         MockInboundStream instream2 = new MockInboundStream(0, singletonList(DONE_ITEM), 1000);

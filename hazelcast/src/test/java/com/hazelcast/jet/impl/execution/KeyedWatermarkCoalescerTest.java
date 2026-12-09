@@ -101,4 +101,47 @@ public class KeyedWatermarkCoalescerTest extends JetTestSupport {
         kwc.observeEvent(0);
         assertEquals(emptyList(), kwc.observeWm(1, IDLE_MESSAGE));
     }
+
+    @Test
+    public void when_duplicateIdleMessageAfterAllIdle_then_ignored() {
+        kwc.observeWm(0, wm(42));
+        assertEquals(emptyList(), kwc.observeWm(0, IDLE_MESSAGE));
+        assertEquals(asList(wm(42), IDLE_MESSAGE), kwc.observeWm(1, IDLE_MESSAGE));
+
+        // Duplicate IDLE_MESSAGE on an already-idle queue must not fail or re-emit IDLE_MESSAGE
+        assertEquals(emptyList(), kwc.observeWm(0, IDLE_MESSAGE));
+        assertEquals(emptyList(), kwc.observeWm(1, IDLE_MESSAGE));
+    }
+
+    @Test
+    public void when_duplicateIdleMessageWhileOtherQueueActive_then_ignored() {
+        kwc.observeWm(0, wm(10, (byte) 42));
+        assertEquals(emptyList(), kwc.observeWm(0, IDLE_MESSAGE));
+        assertEquals(emptyList(), kwc.observeWm(0, IDLE_MESSAGE));
+
+        assertEquals(asList(wm(10, (byte) 42), IDLE_MESSAGE), kwc.observeWm(1, IDLE_MESSAGE));
+        assertEquals(emptyList(), kwc.observeWm(0, IDLE_MESSAGE));
+    }
+
+    @Test
+    public void when_idleThenActiveEventThenIdleAgain_then_idleForwardedAgain() {
+        kwc.observeWm(0, wm(42));
+        assertEquals(emptyList(), kwc.observeWm(0, IDLE_MESSAGE));
+        assertEquals(asList(wm(42), IDLE_MESSAGE), kwc.observeWm(1, IDLE_MESSAGE));
+
+        kwc.observeEvent(0);
+        assertEquals(singletonList(IDLE_MESSAGE), kwc.observeWm(0, IDLE_MESSAGE));
+    }
+
+    @Test
+    public void when_singleQueueDuplicateIdleMessage_then_duplicateIgnored() {
+        KeyedWatermarkCoalescer singleKwc = new KeyedWatermarkCoalescer(1);
+        assertEquals(singletonList(wm(10, (byte) 42)), singleKwc.observeWm(0, wm(10, (byte) 42)));
+        assertEquals(singletonList(IDLE_MESSAGE), singleKwc.observeWm(0, IDLE_MESSAGE));
+        assertEquals(emptyList(), singleKwc.observeWm(0, IDLE_MESSAGE));
+
+        singleKwc.observeEvent(0);
+        assertEquals(singletonList(wm(20, (byte) 42)), singleKwc.observeWm(0, wm(20, (byte) 42)));
+        assertEquals(singletonList(IDLE_MESSAGE), singleKwc.observeWm(0, IDLE_MESSAGE));
+    }
 }
