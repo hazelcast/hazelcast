@@ -90,6 +90,11 @@ public class KeyedWatermarkCoalescer {
 
     public List<Watermark> observeWm(int queueIndex, Watermark watermark) {
         if (watermark.equals(IDLE_MESSAGE)) {
+            if (idleQueues[queueIndex] && !doneQueues.contains(queueIndex)) {
+                // Duplicate IDLE_MESSAGE for an already-idle queue is a no-op; downstream
+                // WatermarkCoalescer only raises idleMessagePending() once per transition.
+                return emptyList();
+            }
             idleQueues[queueIndex] = true;
             boolean allIdle = true;
             // we need to track idle queues for the case when there's no coalescer yet
