@@ -58,8 +58,10 @@ public class NodeQueryCacheEndToEndConstructor extends AbstractQueryCacheEndToEn
             logger.finest("Pre population is %s", info.isPopulate() ? "enabled" : "disabled");
         }
 
-        ensureSubscriberAccumulatorCreated(info);
-        madePublishable(info.getMapName(), info.getCacheId());
+        if (info.isPopulate()) {
+            ensureSubscriberAccumulatorCreated(info);
+            madePublishable(info.getMapName(), info.getCacheId());
+        }
     }
 
     private Collection<QueryResult> createPublishersAndGetQueryResults(AccumulatorInfo info) {

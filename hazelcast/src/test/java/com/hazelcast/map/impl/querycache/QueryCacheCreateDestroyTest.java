@@ -21,7 +21,11 @@ import com.hazelcast.config.QueryCacheConfig;
 import com.hazelcast.core.HazelcastInstance;
 import com.hazelcast.map.IMap;
 import com.hazelcast.map.QueryCache;
+import com.hazelcast.map.impl.MapService;
+import com.hazelcast.map.impl.querycache.accumulator.AccumulatorInfo;
+import com.hazelcast.map.impl.querycache.subscriber.operation.PublisherCreateOperation;
 import com.hazelcast.query.Predicates;
+import com.hazelcast.spi.impl.NodeEngineImpl;
 import com.hazelcast.test.HazelcastSerialClassRunner;
 import com.hazelcast.test.HazelcastTestSupport;
 import com.hazelcast.test.TestHazelcastInstanceFactory;
@@ -32,9 +36,13 @@ import org.junit.Test;
 import org.junit.experimental.categories.Category;
 import org.junit.runner.RunWith;
 
+import java.util.concurrent.atomic.AtomicInteger;
+
+import static com.hazelcast.test.Accessors.getNodeEngineImpl;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotSame;
+import static org.junit.Assert.assertTrue;
 
 @RunWith(HazelcastSerialClassRunner.class)
 @Category({QuickTest.class, ParallelJVMTest.class})
@@ -116,6 +124,38 @@ public class QueryCacheCreateDestroyTest extends HazelcastTestSupport {
         queryCache.destroy();
 
         assertFalse(queryCache.tryRecover());
+    }
+
+    @Test
+    public void populateFalse_publisher_is_publishable_without_madePublishable() throws Exception {
+        String mapName = "someMap";
+        String cacheId = randomString();
+
+        HazelcastInstance server = factory.newHazelcastInstance();
+        IMap<Integer, Integer> map = server.getMap(mapName);
+
+        NodeEngineImpl nodeEngine = getNodeEngineImpl(server);
+        MapService mapService = nodeEngine.getService(MapService.SERVICE_NAME);
+        QueryCacheContext queryCacheContext = mapService.getMapServiceContext().getQueryCacheContext();
+
+        AtomicInteger receivedEvents = new AtomicInteger();
+        queryCacheContext.getQueryCacheEventService()
+                .addPublisherListener(mapName, cacheId, event -> receivedEvents.incrementAndGet());
+
+        AccumulatorInfo info = AccumulatorInfo.toAccumulatorInfo(mapName, cacheId,
+                Predicates.alwaysTrue(), 1, 16, 0, true, false, false);
+        nodeEngine.getOperationService()
+                .invokeOnTarget(MapService.SERVICE_NAME, new PublisherCreateOperation(info),
+                        nodeEngine.getThisAddress())
+                .get();
+
+        AccumulatorInfo registered = queryCacheContext.getPublisherContext()
+                .getAccumulatorInfoSupplier()
+                .getAccumulatorInfoOrNull(mapName, cacheId);
+        assertTrue(registered.isPublishable());
+
+        map.put(1, 1);
+        assertTrueEventually(() -> assertEquals(1, receivedEvents.get()));
     }
 
 
