@@ -148,7 +148,7 @@ public class WritePulsarP<E, M> extends AbstractProcessor {
             () -> {
                 // we let the transactions expire
                 // to change timeout, please set PulsarSinkBuilder#transactionTimeout
-                // Set the value high enough, so that job suspension/restyart and recovery can happen before transaction
+                // Set the value high enough, so that job suspension/restart and recovery can happen before transaction
                 // expires
             }
         );
@@ -267,7 +267,7 @@ public class WritePulsarP<E, M> extends AbstractProcessor {
     }
 
     private void sendMessage(String key, M value, Long timestamp, Map<String, String> properties,
-                                                     Transaction transaction) {
+                             Transaction transaction) {
         TypedMessageBuilder<M> builder =
             transactionUtility.usesTransactionLifecycle()
             ? producer.newMessage(transaction)

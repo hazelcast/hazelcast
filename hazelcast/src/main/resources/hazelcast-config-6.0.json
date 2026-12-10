@@ -3200,6 +3200,7 @@
           "type": "integer",
           "default": 4194304,
           "minimum": 16,
+          "maximum": 1073741824,
           "description": "Size of the page in bytes to allocate memory as a block. \\n It is used only by the POOLED memory allocator. Its default value is 1 << 22 (about 4 MB)"
         },
         "metadata-space-percentage": {

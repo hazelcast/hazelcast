@@ -19,6 +19,8 @@ package com.hazelcast.map.impl.querycache.subscriber.record;
 import com.hazelcast.internal.serialization.Data;
 import com.hazelcast.internal.serialization.SerializationService;
 
+import static com.hazelcast.internal.util.JVMUtil.REFERENCE_COST_IN_BYTES;
+
 /**
  * Represents a record with {@link Data} key and value.
  */
@@ -36,6 +38,11 @@ class DataQueryCacheRecord extends AbstractQueryCacheRecord {
     @Override
     public Object getValue() {
         return serializationService.toObject(valueData);
+    }
+
+    @Override
+    public long getHeapCost() {
+        return RECORD_HEAP_COST + REFERENCE_COST_IN_BYTES + (valueData == null ? 0 : valueData.getHeapCost());
     }
 
     @Override

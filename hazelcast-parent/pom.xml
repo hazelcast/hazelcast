@@ -92,7 +92,7 @@
         <avro.version>1.12.0</avro.version>
         <!-- When upgrading, check also if https://github.com/aws/aws-sdk-java-v2/issues/6863 was fixed
           and if yes, then revert changes in KinesisSourcePSupplier from CTT-661. -->
-        <aws.sdk2.version>2.59.13</aws.sdk2.version>
+        <aws.sdk2.version>2.60.0</aws.sdk2.version>
         <calcite.version>1.42.0</calcite.version>
         <!--
         Calcite 1.35 dependency that has CVE
@@ -118,7 +118,7 @@
         -->
         <kafka.version>4.3.1</kafka.version>
         <confluent.version>8.1.3</confluent.version>
-        <kotlin.version>2.4.21</kotlin.version>
+        <kotlin.version>2.5.0</kotlin.version>
         <!--
             Match parquet and avro version - parquet-avro depends on avro - https://mvnrepository.com/artifact/org.apache.parquet/parquet-avro
             When upgrading, consider if manually specified (to address dependency convergence) version of transitive dependency `com.github.luben:zstd-jni` should be upgraded
@@ -128,7 +128,7 @@
 
         <spring.boot3.version>3.5.16</spring.boot3.version>
         <org.springframework6.version>6.2.19</org.springframework6.version>
-        <tomcat10.version>10.1.62</tomcat10.version>
+        <tomcat10.version>10.1.63</tomcat10.version>
 
         <spring.boot4.version>4.2.0</spring.boot4.version>
         <org.springframework7.version>7.0.7</org.springframework7.version>
@@ -143,7 +143,7 @@
         <python.protobuf.version.3.14>7.35.1</python.protobuf.version.3.14>
 
         <scala.version>2.13</scala.version>
-        <mongodb.version>5.15.0</mongodb.version>
+        <mongodb.version>5.16.0</mongodb.version>
 
         <!-- test dependencies -->
         <artemis.version>2.57.0</artemis.version>
@@ -686,7 +686,7 @@
             <dependency>
                 <groupId>com.google.cloud</groupId>
                 <artifactId>libraries-bom</artifactId>
-                <version>26.94.0</version>
+                <version>26.95.0</version>
                 <type>pom</type>
                 <scope>import</scope>
                 <!-- we specify explicit versions of these packages elsewhere, avoid conflicts -->
@@ -794,18 +794,6 @@
                 <groupId>net.openhft</groupId>
                 <artifactId>affinity</artifactId>
                 <version>2026.2</version>
-            </dependency>
-            <!--
-                Addresses convergence between:
-                - `com.google.cloud.bigdataoss:gcs-connector`
-                - `com.google.cloud.bigdataoss:gcsio`
-                - `com.google.guava:guava`
-                - `org.apache.pulsar:pulsar-client-v5-shaded`
-            -->
-            <dependency>
-                <groupId>org.jspecify</groupId>
-                <artifactId>jspecify</artifactId>
-                <version>1.0.1</version>
             </dependency>
         </dependencies>
     </dependencyManagement>
@@ -951,7 +939,7 @@
                 <plugin>
                     <groupId>org.codehaus.mojo</groupId>
                     <artifactId>license-maven-plugin</artifactId>
-                    <version>2.10.0</version>
+                    <version>2.10.1</version>
                     <configuration>
                         <failOnBlacklist>true</failOnBlacklist>
                         <failOnMissing>true</failOnMissing>
@@ -1049,7 +1037,7 @@
                 <plugin>
                     <groupId>com.hazelcast.maven</groupId>
                     <artifactId>attribution-maven-plugin</artifactId>
-                    <version>1.4.3</version>
+                    <version>1.4.4</version>
                     <configuration>
                         <exclusionPatterns>
                             <!--

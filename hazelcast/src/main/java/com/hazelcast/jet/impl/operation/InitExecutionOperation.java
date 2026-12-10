@@ -145,6 +145,9 @@ public class InitExecutionOperation extends AsyncJobOperation {
             try {
                 jobClassloaderService.prepareProcessorClassLoaders(jobId());
                 return deserializeWithCustomClassLoader(getNodeEngine().getSerializationService(), cl, planBlob);
+            } catch (Throwable t) {
+                jobClassloaderService.tryRemoveClassloadersForJob(jobId(), EXECUTION);
+                throw t;
             } finally {
                 jobClassloaderService.clearProcessorClassLoaders();
             }

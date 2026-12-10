@@ -32,7 +32,6 @@ import com.hazelcast.map.impl.querycache.QueryCacheEventService;
 import com.hazelcast.map.impl.querycache.event.LocalCacheWideEventData;
 import com.hazelcast.map.impl.querycache.event.LocalEntryEventData;
 import com.hazelcast.map.impl.querycache.subscriber.record.QueryCacheRecord;
-import com.hazelcast.query.impl.getters.Extractors;
 import com.hazelcast.spi.impl.eventservice.EventFilter;
 
 /**
@@ -46,42 +45,28 @@ public final class EventPublisherHelper {
     /**
      * Publishes event upon a change on a key in {@code QueryCache}.
      *
-     * @param mapName       the name of underlying map.
-     * @param cacheId       the name of {@code QueryCache}
-     * @param queryCacheKey the key in {@code Data} format.
-     * @param dataNewValue  the value in {@code Data} format.
-     * @param oldRecord     the relevant {@code QueryCacheEntry}
-     * @param context       the {@code QueryCacheContext}
+     * @param cache         the cache that owns the entry
+     * @param queryCacheKey the entry's key
+     * @param dataNewValue  the value in {@code Data} format
+     * @param oldRecord     the previous record
+     * @param eventType     the type of event
      */
-    static void publishEntryEvent(QueryCacheContext context, String mapName,
-                                  String cacheId, Object queryCacheKey, Data dataNewValue,
-                                  QueryCacheRecord oldRecord, EntryEventType eventType,
-                                  Extractors extractors) {
-        if (!hasListener(context, mapName, cacheId)) {
+    static void publishEntryEvent(AbstractInternalQueryCache cache, Object queryCacheKey, Data dataNewValue,
+                                  QueryCacheRecord oldRecord, EntryEventType eventType) {
+        if (!hasListener(cache)) {
             return;
         }
 
-        Data dataKey = context.getSerializationService().toData(queryCacheKey);
-
-        QueryCacheEventService eventService = getQueryCacheEventService(context);
-
+        Data dataKey = cache.context.getSerializationService().toData(queryCacheKey);
         Object oldValue = getOldValue(oldRecord);
-
-        LocalEntryEventData eventData = createLocalEntryEventData(cacheId, dataKey, dataNewValue, oldValue,
-                eventType.getType(), -1, context, mapName);
-        eventService.publish(mapName, cacheId, eventData, dataKey.hashCode(), extractors);
+        LocalEntryEventData eventData = createLocalEntryEventData(cache.cacheId, dataKey, dataNewValue, oldValue,
+                eventType.getType(), -1, cache.context, cache.mapName);
+        publish(cache, eventData, dataKey.hashCode());
     }
 
     public static boolean hasListener(QueryCache queryCache) {
-        DefaultQueryCache defaultQueryCache = (DefaultQueryCache) queryCache;
-
-        QueryCacheEventService eventService = getQueryCacheEventService(defaultQueryCache.context);
-        return eventService.hasListener(defaultQueryCache.mapName, defaultQueryCache.cacheId);
-    }
-
-    private static boolean hasListener(QueryCacheContext context, String mapName, String cacheId) {
-        QueryCacheEventService eventService = getQueryCacheEventService(context);
-        return eventService.hasListener(mapName, cacheId);
+        AbstractInternalQueryCache cache = (AbstractInternalQueryCache) queryCache;
+        return cache.getEventService().hasListener(cache.mapName, cache.cacheId);
     }
 
     /**
@@ -95,17 +80,10 @@ public final class EventPublisherHelper {
             return;
         }
 
-        DefaultQueryCache defaultQueryCache = (DefaultQueryCache) queryCache;
-        QueryCacheContext context = defaultQueryCache.context;
-        String mapName = defaultQueryCache.mapName;
-        String cacheId = defaultQueryCache.cacheId;
-
-        QueryCacheEventService eventService = getQueryCacheEventService(context);
-
-        LocalCacheWideEventData eventData
-                = new LocalCacheWideEventData(cacheId, eventType.getType(), numberOfEntriesAffected, mapName);
-
-        eventService.publish(mapName, cacheId, eventData, cacheId.hashCode(), queryCache.getExtractors());
+        AbstractInternalQueryCache cache = (AbstractInternalQueryCache) queryCache;
+        LocalCacheWideEventData eventData = new LocalCacheWideEventData(
+                cache.cacheId, eventType.getType(), numberOfEntriesAffected, cache.mapName);
+        publish(cache, eventData, cache.cacheId.hashCode());
     }
 
     private static Object getOldValue(QueryCacheRecord oldRecord) {
@@ -120,19 +98,18 @@ public final class EventPublisherHelper {
                 partitionId, mapName);
     }
 
-    private static QueryCacheEventService getQueryCacheEventService(QueryCacheContext context) {
-        SubscriberContext subscriberContext = context.getSubscriberContext();
-        return subscriberContext.getEventService();
+    static void publishEventLost(InternalQueryCache queryCache, int partitionId) {
+        AbstractInternalQueryCache cache = (AbstractInternalQueryCache) queryCache;
+        LocalEntryEventData eventData = createLocalEntryEventData(cache.cacheId, null, null, null,
+                EventLostEvent.EVENT_TYPE, partitionId, cache.context, cache.mapName);
+        publish(cache, eventData, cache.cacheId.hashCode());
     }
 
-    public static void publishEventLost(QueryCacheContext context, String mapName,
-                                        String cacheId, int partitionId, Extractors extractors) {
-        QueryCacheEventService eventService = getQueryCacheEventService(context);
-        int orderKey = cacheId.hashCode();
-
-        eventService.publish(mapName, cacheId,
-                createLocalEntryEventData(cacheId, null, null, null,
-                        EventLostEvent.EVENT_TYPE, partitionId, context, mapName), orderKey, extractors);
+    private static void publish(AbstractInternalQueryCache cache, EventData eventData, int orderKey) {
+        QueryCacheEventService eventService = cache.getEventService();
+        if (eventService.publish(cache.mapName, cache.cacheId, eventData, orderKey, cache.extractors)) {
+            cache.recordEventPublication();
+        }
     }
 
     public static IMapEvent createIMapEvent(EventData eventData, EventFilter filter, Member member,

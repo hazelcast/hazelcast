@@ -203,6 +203,9 @@ public final class PulsarSinkBuilder<E, M> {
     }
 
     /**
+     * Sets the transaction timeout. The default is five minutes. Allow enough time for snapshot completion,
+     * job suspension or restart, and transaction recovery.
+     *
      * @param transactionTimeout timeout for transactions, that will be used if there is processing guarantee
      *                           specified for the job
      */

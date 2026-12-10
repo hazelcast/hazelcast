@@ -1472,6 +1472,30 @@ public class InternalPartitionServiceImpl implements InternalPartitionService,
     }
 
     /**
+     * Raises the version of each partition with a failed migration to that migration's final version.
+     * A partition whose version is already at or above the final version keeps its version.
+     *
+     * @param partitions          partitions to update in place, indexed by partition ID
+     * @param completedMigrations completed migrations, of which only failed ones are applied
+     */
+    void applyFailedMigrationVersions(InternalPartition[] partitions, Collection<MigrationInfo> completedMigrations) {
+        for (MigrationInfo migration : completedMigrations) {
+            if (migration.getStatus() != MigrationStatus.FAILED) {
+                continue;
+            }
+            int partitionId = migration.getPartitionId();
+            InternalPartition partition = partitions[partitionId];
+            int finalVersion = migration.getFinalPartitionVersion();
+            if (finalVersion > partition.version()) {
+                partitions[partitionId] = new ReadonlyInternalPartition(partition.getReplicasCopy(), partitionId, finalVersion);
+            } else if (logger.isFineEnabled()) {
+                logger.fine("Skipping stale failed migration %s: final version %s, current version %s",
+                        migration, finalVersion, partition.version());
+            }
+        }
+    }
+
+    /**
      * Invoked on a node when it becomes master. It will receive partition states from all members and consolidate them into one.
      * It guarantees the monotonicity of the partition table.
      * <ul>
@@ -1627,15 +1651,7 @@ public class InternalPartitionServiceImpl implements InternalPartitionService,
             try {
                 processMigrations(allCompletedMigrations, allActiveMigrations);
                 if (initialized) {
-                    for (MigrationInfo migration : allCompletedMigrations) {
-                        if (migration.getStatus() == MigrationStatus.FAILED) {
-                            // Apply version increment of failed active migrations.
-                            int partitionId = migration.getPartitionId();
-                            InternalPartition partition = latestPartitions[partitionId];
-                            latestPartitions[partitionId] = new ReadonlyInternalPartition(partition.getReplicasCopy(),
-                                    partitionId, migration.getFinalPartitionVersion());
-                        }
-                    }
+                    applyFailedMigrationVersions(latestPartitions, allCompletedMigrations);
                     logger.info("Applying the most recent of partition state...");
                     applyNewPartitionTable(latestPartitions, allCompletedMigrations, thisAddress);
                 }
