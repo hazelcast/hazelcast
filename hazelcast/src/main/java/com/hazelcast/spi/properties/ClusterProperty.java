@@ -1733,6 +1733,20 @@ public final class ClusterProperty {
             BuildInfoProvider.getBuildInfo().getSerializationVersion());
 
     /**
+     * Report the first use of Java default serialization for each class.
+     * The default value is {@code false}.
+     */
+    public static final HazelcastProperty SERIALIZATION_JAVA_DEFAULT_SERIALIZATION_REPORT
+            = new HazelcastProperty("hazelcast.serialization.java.default.report", false);
+
+    /**
+     * Disable Java default serialization.
+     * The default value is {@code false}.
+     */
+    public static final HazelcastProperty SERIALIZATION_JAVA_DEFAULT_SERIALIZATION_DISABLE
+            = new HazelcastProperty("hazelcast.serialization.java.default.disable", false);
+
+    /**
      * By default, search for data structures config is performed within static
      * configuration first:
      * <ul>

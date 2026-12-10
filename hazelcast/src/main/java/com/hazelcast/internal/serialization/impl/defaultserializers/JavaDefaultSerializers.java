@@ -20,8 +20,9 @@ import com.hazelcast.core.HazelcastJsonValue;
 import com.hazelcast.internal.compatibility.serialization.impl.CompatibilitySerializationConstants;
 import com.hazelcast.internal.nio.BufferObjectDataInput;
 import com.hazelcast.internal.nio.ClassLoaderUtil;
-import com.hazelcast.internal.serialization.impl.SerializationConstants;
 import com.hazelcast.internal.nio.IOUtil;
+import com.hazelcast.internal.serialization.impl.SerializationConstants;
+import com.hazelcast.logging.ILogger;
 import com.hazelcast.nio.ObjectDataInput;
 import com.hazelcast.nio.ObjectDataOutput;
 import com.hazelcast.nio.serialization.ByteArraySerializer;
@@ -44,6 +45,8 @@ import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.util.Date;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
 
@@ -67,11 +70,24 @@ public final class JavaDefaultSerializers {
         private final boolean shared;
         private final boolean gzipEnabled;
         private final ClassNameFilter classFilter;
+        private final boolean reportDefaultJavaSerialization;
+        private final boolean disableDefaultJavaSerialization;
+        private final ILogger logger;
+        private final Set<String> reportedClasses = ConcurrentHashMap.newKeySet();
 
         public JavaSerializer(boolean shared, boolean gzipEnabled, ClassNameFilter classFilter) {
+            this(shared, gzipEnabled, classFilter, false, false, null);
+        }
+
+        public JavaSerializer(boolean shared, boolean gzipEnabled, ClassNameFilter classFilter,
+                              boolean reportDefaultJavaSerialization, boolean disableDefaultJavaSerialization,
+                              ILogger logger) {
             this.shared = shared;
             this.gzipEnabled = gzipEnabled;
             this.classFilter = classFilter;
+            this.reportDefaultJavaSerialization = reportDefaultJavaSerialization;
+            this.disableDefaultJavaSerialization = disableDefaultJavaSerialization;
+            this.logger = logger;
         }
 
         @Override
@@ -114,6 +130,7 @@ public final class JavaDefaultSerializers {
 
         @Override
         public void write(final ObjectDataOutput out, final Object obj) throws IOException {
+            checkDefaultJavaSerialization(obj);
             if (gzipEnabled) {
                 writeGzipped(((OutputStream) out), obj);
             } else {
@@ -132,6 +149,17 @@ public final class JavaDefaultSerializers {
             objectOutputStream.flush();
         }
 
+        private void checkDefaultJavaSerialization(Object obj) {
+            if (disableDefaultJavaSerialization) {
+                throw new HazelcastSerializationException("Default Java serialization is disabled for "
+                        + obj.getClass().getName());
+            }
+            String className = obj.getClass().getName();
+            if (reportDefaultJavaSerialization && reportedClasses.add(className)) {
+                logger.warning("Default Java serialization is used for " + className);
+            }
+        }
+
         private void writeGzipped(OutputStream out, Object obj) throws IOException {
             ExtendedGZipOutputStream gzip = new ExtendedGZipOutputStream(out);
             try {
@@ -146,10 +174,23 @@ public final class JavaDefaultSerializers {
     public static final class ExternalizableSerializer implements StreamSerializer<Externalizable> {
         private final boolean gzipEnabled;
         private final ClassNameFilter classFilter;
+        private final boolean reportDefaultJavaSerialization;
+        private final boolean disableDefaultJavaSerialization;
+        private final ILogger logger;
+        private final Set<String> reportedClasses = ConcurrentHashMap.newKeySet();
 
         public ExternalizableSerializer(boolean gzipEnabled, ClassNameFilter classFilter) {
+            this(gzipEnabled, classFilter, false, false, null);
+        }
+
+        public ExternalizableSerializer(boolean gzipEnabled, ClassNameFilter classFilter,
+                                        boolean reportDefaultJavaSerialization, boolean disableDefaultJavaSerialization,
+                                        ILogger logger) {
             this.gzipEnabled = gzipEnabled;
             this.classFilter = classFilter;
+            this.reportDefaultJavaSerialization = reportDefaultJavaSerialization;
+            this.disableDefaultJavaSerialization = disableDefaultJavaSerialization;
+            this.logger = logger;
         }
 
         @Override
@@ -194,12 +235,24 @@ public final class JavaDefaultSerializers {
 
         @Override
         public void write(final ObjectDataOutput out, final Externalizable obj) throws IOException {
+            checkDefaultJavaSerialization(obj);
             out.writeString(obj.getClass().getName());
 
             if (gzipEnabled) {
                 writeGzipped(((OutputStream) out), obj);
             } else {
                 write((OutputStream) out, obj);
+            }
+        }
+
+        private void checkDefaultJavaSerialization(Externalizable obj) {
+            if (disableDefaultJavaSerialization) {
+                throw new HazelcastSerializationException("Default Java serialization is disabled for "
+                        + obj.getClass().getName());
+            }
+            String className = obj.getClass().getName();
+            if (reportDefaultJavaSerialization && reportedClasses.add(className)) {
+                logger.warning("Default Java serialization is used for " + className);
             }
         }
 
