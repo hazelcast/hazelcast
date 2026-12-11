@@ -764,7 +764,7 @@
             <dependency>
                 <groupId>org.hibernate.orm</groupId>
                 <artifactId>hibernate-core</artifactId>
-                <version>7.4.17.Final</version>
+                <version>7.4.18.Final</version>
             </dependency>
             <dependency>
                 <groupId>org.json</groupId>
