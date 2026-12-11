@@ -59,7 +59,6 @@ public class ClientQueryCacheEndToEndConstructor extends AbstractQueryCacheEndTo
                 List<Data> result = ContinuousQueryPublisherCreateCodec.decodeResponse(response);
                 prepopulate(queryCache, result);
             }
-            ensureSubscriberAccumulatorCreated(info);
             madePublishable(info.getMapName(), info.getCacheId(), urgent);
         }
     }
