@@ -122,6 +122,29 @@ public class ExplainStatementTest extends SqlTestSupport {
     }
 
     @Test
+    public void test_explainStatementGroupByOrderByWithSortedIndex() {
+        // https://github.com/hazelcast/hazelcast/issues/26536
+        // Batch aggregation does not preserve the input order, so the plan for
+        // GROUP BY ... ORDER BY on an indexed column must contain a sort even
+        // though the index scan itself is sorted.
+        IMap<Integer, Integer> map = instance().getMap("map");
+        map.put(1, 1);
+        map.put(2, 2);
+        map.put(3, 3);
+        map.addIndex(IndexType.SORTED, "this");
+
+        String sql = "EXPLAIN PLAN FOR SELECT this, SUM(__key) FROM map GROUP BY this ORDER BY this";
+
+        createMapping("map", Integer.class, Integer.class);
+        assertRowsOrdered(sql, asList(
+                new Row("SortPhysicalRel(sort0=[$0], dir0=[ASC])"),
+                new Row("  AggregateCombineByKeyPhysicalRel(group=[{0}], EXPR$1=[SUM($1)])"),
+                new Row("    AggregateAccumulateByKeyPhysicalRel(group=[{0}])"),
+                new Row("      FullScanPhysicalRel(table=[[hazelcast, public, map[projects=[$1, $0]]]], discriminator=[0])")
+        ));
+    }
+
+    @Test
     public void test_explainStatementLimitOffsetWithIndexScan() {
         IMap<Integer, Integer> map = instance().getMap("map");
         map.put(1, 1);
