@@ -31,6 +31,7 @@ import org.junit.Test;
 import org.junit.experimental.categories.Category;
 import org.junit.runner.RunWith;
 
+import javax.cache.Cache;
 import javax.cache.CacheManager;
 import javax.cache.configuration.MutableConfiguration;
 import javax.cache.spi.CachingProvider;
@@ -135,6 +136,8 @@ public class ClientCacheCompactReconnectTest extends ClientTestSupport {
         CacheManager cacheManager = cachingProvider.getCacheManager();
         MutableConfiguration<String, EmployeeDTO> config = new MutableConfiguration<String, EmployeeDTO>()
                 .setTypes(String.class, EmployeeDTO.class);
-        return (ICache<String, EmployeeDTO>) cacheManager.<String, EmployeeDTO, MutableConfiguration<String, EmployeeDTO>>createCache("chats", config);
+        Cache<String, EmployeeDTO> cache = cacheManager
+                .<String, EmployeeDTO, MutableConfiguration<String, EmployeeDTO>>createCache("chats", config);
+        return (ICache<String, EmployeeDTO>) cache;
     }
 }
