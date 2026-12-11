@@ -124,7 +124,11 @@
             When upgrading, consider if manually specified (to address dependency convergence) version of transitive dependency `com.github.luben:zstd-jni` should be upgraded
         -->
         <parquet.version>1.18.2</parquet.version>
-        <httpcore5.version>5.5.1</httpcore5.version>
+        <!--
+            Keep aligned with the HttpCore5 versions used by the AWS SDK v2 Apache client
+            https://github.com/aws/aws-sdk-java-v2/blame/${aws.sdk2.version}/pom.xml#L200 (`httpcomponents.core5.version`)
+        -->
+        <httpcore5.version>5.4.3</httpcore5.version>
 
         <spring.boot3.version>3.5.16</spring.boot3.version>
         <org.springframework6.version>6.2.19</org.springframework6.version>
@@ -483,7 +487,10 @@
                 <artifactId>httpclient</artifactId>
                 <version>4.5.14</version>
             </dependency>
-            <!-- Keep aligned with the HttpComponents versions used by the AWS SDK v2 Apache client. -->
+            <!--
+                Keep aligned with the HttpComponents versions used by the AWS SDK v2 Apache client
+                https://github.com/aws/aws-sdk-java-v2/blame/${aws.sdk2.version}/pom.xml#L199 (`httpcomponents.client5.version`)
+            -->
             <dependency>
                 <groupId>org.apache.httpcomponents.client5</groupId>
                 <artifactId>httpclient5</artifactId>
