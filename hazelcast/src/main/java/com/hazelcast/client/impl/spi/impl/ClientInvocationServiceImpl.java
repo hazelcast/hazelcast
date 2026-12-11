@@ -345,6 +345,18 @@ public class ClientInvocationServiceImpl implements ClientInvocationServiceInter
             return;
         }
 
+        if (client.areCompactSchemasSentToCluster()) {
+            // The Compact schemas were already sent to the cluster the
+            // client is currently connected to, as part of sending the
+            // client state to the cluster. The invariant that a schema must
+            // reach the cluster before any data that may use it already
+            // holds, so the remaining state-sending invocations (e.g.
+            // re-creating ICache configurations) may go through even though
+            // the client is not initialized on the cluster yet.
+            // See https://github.com/hazelcast/hazelcast/issues/26668
+            return;
+        }
+
         if (!client.shouldCheckUrgentInvocations()) {
             // If there were no Compact schemas to begin with, we don't need
             // to perform the check below. If the client didn't send a Compact

@@ -914,6 +914,7 @@ public class TcpClientConnectionManager implements ClientConnectionManager, Memb
                     }
 
                     clientState = ClientState.DISCONNECTED_FROM_CLUSTER;
+                    client.resetCompactSchemasSentToCluster();
                     triggerClusterReconnection();
                 }
 

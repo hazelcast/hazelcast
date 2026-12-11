@@ -917,6 +917,8 @@ public class HazelcastClientInstanceImpl implements HazelcastClientInstance, Ser
         clusterService.onTryToConnectNextCluster();
         //clear partition service
         partitionService.reset();
+        // The Compact schemas were sent to the previous cluster, if at all.
+        schemaService.resetSchemasSentToCluster();
         //close all the connections, consequently waiting invocations get TargetDisconnectedException
         //non retryable client messages will fail immediately
         //retryable client messages will be retried but they will wait for new partition table
@@ -929,6 +931,8 @@ public class HazelcastClientInstanceImpl implements HazelcastClientInstance, Ser
 
         dispose(onClusterChangeDisposables);
         clusterService.onClusterConnect();
+        // The Compact schemas were sent to the previous cluster, if at all.
+        schemaService.resetSchemasSentToCluster();
     }
 
     public void collectAndSendStatsNow() {
@@ -941,6 +945,25 @@ public class HazelcastClientInstanceImpl implements HazelcastClientInstance, Ser
      */
     public boolean shouldCheckUrgentInvocations() {
         return schemaService.hasAnySchemas();
+    }
+
+    /**
+     * Returns {@code true} if the locally registered Compact schemas were
+     * sent to the cluster the client is currently connected to, as part of
+     * sending the client state to the cluster.
+     * See https://github.com/hazelcast/hazelcast/issues/26668
+     */
+    public boolean areCompactSchemasSentToCluster() {
+        return schemaService.areCompactSchemasSentToCluster();
+    }
+
+    /**
+     * Forgets that the Compact schemas were sent to a cluster. Called
+     * whenever the client disconnects or switches to another cluster, so
+     * that a mark made for a previous connection is never reused.
+     */
+    public void resetCompactSchemasSentToCluster() {
+        schemaService.resetSchemasSentToCluster();
     }
 
     public void sendStateToCluster() throws ExecutionException, InterruptedException {
