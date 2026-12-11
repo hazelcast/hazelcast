@@ -101,10 +101,11 @@ public class SubscriberAccumulator extends BasicAccumulator<QueryCacheEventData>
     }
 
     private void handleUnexpectedEvent(QueryCacheEventData event) {
-        // first add sequence of this unexpected event to broken-sequences
         int partitionId = event.getPartitionId();
-        long sequence = event.getSequence();
-        Long prev = brokenSequences.putIfAbsent(partitionId, sequence);
+        long foundSequence = event.getSequence();
+        // first add expected sequence to broken-sequences so tryRecover() replays the missing gap
+        long expectedSequence = sequenceProvider.getSequence(partitionId) + 1L;
+        Long prev = brokenSequences.putIfAbsent(partitionId, expectedSequence);
 
         // when prev != null, this means we already notified before
         if (prev != null) {
@@ -115,12 +116,11 @@ public class SubscriberAccumulator extends BasicAccumulator<QueryCacheEventData>
         InternalQueryCache queryCache = getQueryCache();
         if (queryCache != null) {
             if (logger.isWarningEnabled()) {
-                long currentSequence = sequenceProvider.getSequence(partitionId);
                 logger.warning(format("Event lost detected for queryCache=`%s`: "
                                 + "partitionId=%d, expectedSequence=%d, "
                                 + "foundSequence=%d, cacheSize=%d",
                         queryCache.getCacheId(), partitionId,
-                        currentSequence + 1L, sequence, queryCache.size()));
+                        expectedSequence, foundSequence, queryCache.size()));
             }
 
             publishEventLost(queryCache, event.getPartitionId());
