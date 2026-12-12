@@ -194,6 +194,9 @@ public class CPSubsystemImpl implements CPSubsystem {
         try {
             return getCPSubsystemManagementService().getCPGroupIds().toCompletableFuture().get();
         } catch (InterruptedException | ExecutionException e) {
+            if (e instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+            }
             throw new HazelcastException("Could not retrieve CP group ids", e);
         }
     }
@@ -217,6 +220,9 @@ public class CPSubsystemImpl implements CPSubsystem {
             Collection<String> names = raftService.getObjectNames(groupId, serviceName, returnTombstone).get();
             return toObjectInfos(names, serviceName, groupId);
         } catch (InterruptedException | ExecutionException e) {
+            if (e instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+            }
             if (e.getCause() instanceof NotLeaderException) {
                 throw (NotLeaderException) e.getCause();
             }

@@ -407,6 +407,7 @@ public class GenericMapLoader<K, V> implements MapLoader<K, V>, MapLoaderLifecyc
                         + initTimeoutMillis + " ms", initFailure);
             }
         } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
             throw new HazelcastException(e);
         }
     }

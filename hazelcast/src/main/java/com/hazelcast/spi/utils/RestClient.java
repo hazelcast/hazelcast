@@ -219,6 +219,7 @@ public final class RestClient {
         } catch (IOException e) {
             throw new RestClientException("Failure in executing REST call", e);
         } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
             throw new RestClientException("REST call interrupted", e);
         }
     }
@@ -259,6 +260,7 @@ public final class RestClient {
         } catch (IOException e) {
             throw new RestClientException("Failure in executing REST call", e);
         } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
             throw new RestClientException("REST call interrupted", e);
         }
     }
