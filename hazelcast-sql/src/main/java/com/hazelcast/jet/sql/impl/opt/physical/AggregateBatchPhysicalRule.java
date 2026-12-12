@@ -23,6 +23,8 @@ import com.hazelcast.sql.impl.row.JetSqlRow;
 import org.apache.calcite.plan.RelOptRule;
 import org.apache.calcite.plan.RelOptRuleCall;
 import org.apache.calcite.plan.RelRule;
+import org.apache.calcite.plan.RelTraitSet;
+import org.apache.calcite.rel.RelCollations;
 import org.apache.calcite.rel.RelNode;
 import org.apache.calcite.rel.core.Aggregate.Group;
 import org.immutables.value.Value;
@@ -87,7 +89,7 @@ final class AggregateBatchPhysicalRule extends AggregateAbstractPhysicalRule {
         if (logicalAggregate.containsDistinctCall() || logicalAggregate.hasCollation()) {
             return new AggregatePhysicalRel(
                     physicalInput.getCluster(),
-                    physicalInput.getTraitSet(),
+                    traitsWithoutCollation(physicalInput),
                     physicalInput,
                     logicalAggregate.getGroupSet(),
                     logicalAggregate.getGroupSets(),
@@ -97,7 +99,7 @@ final class AggregateBatchPhysicalRule extends AggregateAbstractPhysicalRule {
         } else {
             RelNode rel = new AggregateAccumulatePhysicalRel(
                     physicalInput.getCluster(),
-                    physicalInput.getTraitSet(),
+                    traitsWithoutCollation(physicalInput),
                     physicalInput,
                     aggrOp
             );
@@ -124,7 +126,7 @@ final class AggregateBatchPhysicalRule extends AggregateAbstractPhysicalRule {
         if (logicalAggregate.containsDistinctCall() || logicalAggregate.hasCollation()) {
             return new AggregateByKeyPhysicalRel(
                     physicalInput.getCluster(),
-                    physicalInput.getTraitSet(),
+                    traitsWithoutCollation(physicalInput),
                     physicalInput,
                     logicalAggregate.getGroupSet(),
                     logicalAggregate.getGroupSets(),
@@ -134,7 +136,7 @@ final class AggregateBatchPhysicalRule extends AggregateAbstractPhysicalRule {
         } else {
             RelNode rel = new AggregateAccumulateByKeyPhysicalRel(
                     physicalInput.getCluster(),
-                    physicalInput.getTraitSet(),
+                    traitsWithoutCollation(physicalInput),
                     physicalInput,
                     logicalAggregate.getGroupSet(),
                     aggrOp
@@ -150,5 +152,15 @@ final class AggregateBatchPhysicalRule extends AggregateAbstractPhysicalRule {
                     aggrOp
             );
         }
+    }
+
+    /**
+     * Batch aggregation is executed as a hash-partitioned group-by-key operation, which does not preserve
+     * the order of its input. The aggregate must therefore not claim the input collation: otherwise the
+     * planner believes the aggregate output is sorted by the group key and the sort for {@code ORDER BY}
+     * on the group key is wrongly skipped, producing results in arbitrary order (see #26536).
+     */
+    private static RelTraitSet traitsWithoutCollation(RelNode physicalInput) {
+        return physicalInput.getTraitSet().replace(RelCollations.EMPTY);
     }
 }
