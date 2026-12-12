@@ -342,6 +342,7 @@ public class RaftService implements ManagedService, SnapshotAwareService<Metadat
                             throw new HazelcastException(e);
                         }
                     } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
                         throw new HazelcastException(e);
                     }
                 }

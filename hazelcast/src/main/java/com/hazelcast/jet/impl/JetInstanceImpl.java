@@ -137,7 +137,10 @@ public class JetInstanceImpl extends AbstractJetInstance<Address> {
             Map<Address, GetJobIdsResult> allMemberResults = allMembersFuture.get();
             allMemberResults.put(masterInvocation.getTargetAddress(), masterResult);
             return allMemberResults;
-        } catch (InterruptedException | ExecutionException e) {
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw rethrow(e);
+        } catch (ExecutionException e) {
             throw rethrow(e);
         }
     }

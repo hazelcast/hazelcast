@@ -211,6 +211,9 @@ public class CPSubsystemImpl implements CPSubsystem, Consumer<ClientContext> {
                     CALLER_RUNS
             ).get();
         } catch (InterruptedException | ExecutionException e) {
+            if (e instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+            }
             throw new HazelcastException("Could not retrieve CP group ids", e);
         }
     }
@@ -246,6 +249,9 @@ public class CPSubsystemImpl implements CPSubsystem, Consumer<ClientContext> {
                     .map(name -> (CPObjectInfo) new CPObjectInfoImpl(name, serviceName, groupId))
                     .toList();
         } catch (InterruptedException | ExecutionException e) {
+            if (e instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+            }
             throw new HazelcastException("Could not retrieve CP object infos", e);
         }
     }

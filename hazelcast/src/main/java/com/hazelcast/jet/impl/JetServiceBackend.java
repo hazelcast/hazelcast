@@ -460,7 +460,10 @@ public class JetServiceBackend implements ManagedService, MembershipAwareService
                 nodeEngine.getOperationService().createMasterInvocationBuilder(JetServiceBackend.SERVICE_NAME,
                                 new PrepareForPassiveClusterOperation())
                         .invoke().get();
-            } catch (InterruptedException | ExecutionException e) {
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw rethrow(e);
+            } catch (ExecutionException e) {
                 throw rethrow(e);
             }
         }

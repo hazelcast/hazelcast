@@ -218,7 +218,13 @@ public class TaskletExecutionService {
         for (Future<?> future : futures) {
             try {
                 future.get();
-            } catch (InterruptedException | ExecutionException e) {
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                Throwable peeled = peel(e);
+                logger.severe("Tasklet initialization failed", peeled);
+                firstFailure = firstFailure != null ? firstFailure : peeled;
+                failureCount++;
+            } catch (ExecutionException e) {
                 Throwable peeled = peel(e);
                 logger.severe("Tasklet initialization failed", peeled);
                 firstFailure = firstFailure != null ? firstFailure : peeled;
