@@ -47,6 +47,12 @@ public class ClientSchemaService implements SchemaService {
     private final ILogger logger;
     private final long retryPauseMillis;
     private final int maxPutRetryCount;
+    // Set to true once the locally registered Compact schemas were sent to
+    // the cluster the client is currently connected to, as part of sending
+    // the client state to the cluster. Reset whenever the client disconnects
+    // or switches to another cluster, so it can only be true for the cluster
+    // the schemas were actually sent to.
+    private volatile boolean schemasSentToCluster;
 
     public ClientSchemaService(HazelcastClientInstanceImpl client, ILogger logger) {
         this.client = client;
@@ -128,10 +134,33 @@ public class ClientSchemaService implements SchemaService {
         ClientMessage clientMessage = ClientSendAllSchemasCodec.encodeRequest(new ArrayList<>(schemas.values()));
         ClientInvocation invocation = new ClientInvocation(client, clientMessage, SERVICE_NAME);
         invocation.invokeUrgent().joinInternal();
+        schemasSentToCluster = true;
     }
 
     public boolean hasAnySchemas() {
         return !schemas.isEmpty();
+    }
+
+    /**
+     * Returns {@code true} if the locally registered Compact schemas were
+     * sent to the cluster the client is currently connected to, as part of
+     * sending the client state to the cluster. The schemas are sent before
+     * the rest of the client state, so state-sending invocations that run
+     * after that (e.g. re-creating {@code ICache} configurations) can rely
+     * on this method while the client is not initialized on the cluster yet.
+     * See https://github.com/hazelcast/hazelcast/issues/26668
+     */
+    public boolean areCompactSchemasSentToCluster() {
+        return schemasSentToCluster;
+    }
+
+    /**
+     * Forgets that the Compact schemas were sent to a cluster. Called
+     * whenever the client disconnects or switches to another cluster, so
+     * that a mark made for a previous connection is never reused.
+     */
+    public void resetSchemasSentToCluster() {
+        schemasSentToCluster = false;
     }
 
     private boolean replicateSchemaInCluster(Schema schema) {
