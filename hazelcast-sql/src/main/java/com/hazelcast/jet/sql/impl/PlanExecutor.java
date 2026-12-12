@@ -839,7 +839,10 @@ public class PlanExecutor {
         } catch (TimeoutException e) {
             future.cancel(true);
             throw QueryException.error("Timeout occurred while executing statement");
-        } catch (InterruptedException | ExecutionException e) {
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw QueryException.error(e.getMessage(), e);
+        } catch (ExecutionException e) {
             throw QueryException.error(e.getMessage(), e);
         }
     }

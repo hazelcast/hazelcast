@@ -349,6 +349,7 @@ public final class MapIndexScanP extends AbstractProcessor {
                     }
                     throw new RuntimeException(e);
                 } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
                     throw new RuntimeException(e);
                 }
                 currentBatch = reader.toRecordSet(result);
