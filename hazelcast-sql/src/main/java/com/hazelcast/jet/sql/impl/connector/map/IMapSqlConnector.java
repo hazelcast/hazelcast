@@ -45,6 +45,7 @@ import com.hazelcast.jet.sql.impl.connector.keyvalue.KvMetadataResolvers;
 import com.hazelcast.jet.sql.impl.connector.keyvalue.KvProcessors;
 import com.hazelcast.jet.sql.impl.connector.keyvalue.KvProjector;
 import com.hazelcast.jet.sql.impl.connector.keyvalue.KvRowProjector;
+import com.hazelcast.jet.sql.impl.connector.keyvalue.MetadataCompactResolver;
 import com.hazelcast.jet.sql.impl.inject.UpsertTargetDescriptor;
 import com.hazelcast.jet.sql.impl.opt.physical.DagBuildContextImpl;
 import com.hazelcast.map.impl.MapContainer;
@@ -106,10 +107,10 @@ public class IMapSqlConnector implements SqlConnector {
     public static final List<String> PRIMARY_KEY_LIST = singletonList(QueryPath.KEY);
 
     private static final KvMetadataResolvers METADATA_RESOLVERS_WITH_COMPACT = new KvMetadataResolvers(
-            KvMetadataJavaResolver.INSTANCE,
-            MetadataPortableResolver.INSTANCE,
-            MetadataCompactResolver.INSTANCE,
-            MetadataJsonResolver.INSTANCE
+        KvMetadataJavaResolver.INSTANCE,
+        MetadataPortableResolver.INSTANCE,
+        MetadataCompactResolver.INSTANCE,
+        MetadataJsonResolver.INSTANCE
     );
 
     private static final Tuple2<PartitioningStrategy<?>, List<List<Expression<?>>>> NO_PARTITION_PRUNING = tuple2(null, null);

@@ -253,8 +253,8 @@
 
     <native-memory enabled="false" allocator-type="POOLED">
         <capacity unit="MEGABYTES" value="128"/>
-        <min-block-size>1</min-block-size>
-        <page-size>1</page-size>
+        <min-block-size>16</min-block-size>
+        <page-size>4194304</page-size>
         <metadata-space-percentage>40.5</metadata-space-percentage>
         <persistent-memory>
             <directories>

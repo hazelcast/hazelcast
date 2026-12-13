@@ -173,7 +173,7 @@ public enum PutOpSteps implements IMapOpStep {
             Record record = recordStore.getRecord(state.getKey());
             if (record == null) {
                 record = recordStore.createRecord(state.getKey(), state.getNewValue(), state.getNow());
-                recordStore.putMemory(record, state.getKey(), state.getOldValue(),
+                recordStore.putMemory(record, state.getKey(), state.getOldValue(), state.getNewValue(),
                         state.getTtl(), state.getMaxIdle(), UNSET,
                         state.getNow(), EntryEventType.ADDED, state.getStaticParams().isBackup());
             } else {
@@ -184,7 +184,7 @@ public enum PutOpSteps implements IMapOpStep {
                 recordStore.updateRecord0(record, state.getNow(), state.getStaticParams().isCountAsAccess());
                 Object oldValue = recordStore.updateMemory(record, state.getKey(), state.getOldValue(), state.getNewValue(),
                         state.isChangeExpiryOnUpdate(), state.getTtl(), state.getMaxIdle(), UNSET,
-                        state.getNow(), state.getStaticParams().isBackup());
+                        state.getNow(), state.getStaticParams().isBackup(), state.getStaticParams().isSetTtl());
                 state.setOldValue(oldValue);
             }
 

@@ -19,6 +19,7 @@ import com.hazelcast.function.SupplierEx;
 import com.hazelcast.jet.core.ProcessorSupplier;
 import com.hazelcast.jet.impl.util.Validation;
 import com.hazelcast.jet.pipeline.DataConnectionRef;
+import com.hazelcast.jet.pulsar.PulsarProperties;
 import com.hazelcast.nio.ObjectDataInput;
 import com.hazelcast.nio.ObjectDataOutput;
 import com.hazelcast.nio.serialization.DataSerializable;
@@ -90,6 +91,11 @@ public class PulsarConfig<M> implements DataSerializable, Serializable {
         return options;
     }
 
+    @SuppressWarnings("rawtypes")
+    public Map getOptions(String prefix) {
+        return PulsarProperties.filterOptions(options, prefix);
+    }
+
     public void setConnectionSupplier(SupplierEx<PulsarClient> connectionSupplier) {
         this.connectionSupplier = connectionSupplier;
     }
@@ -125,22 +131,22 @@ public class PulsarConfig<M> implements DataSerializable, Serializable {
     @Override
     public void writeData(ObjectDataOutput out) throws IOException {
         out.writeObject(connectionSupplier);
+        out.writeString(httpServiceUrl);
         out.writeString(dataConnectionRef == null ? null : dataConnectionRef.getName());
         out.writeObject(schemaSupplier);
         out.writeObject(options);
         out.writeInt(localParallelism);
-        out.writeString(httpServiceUrl);
     }
 
     @Override
     public void readData(ObjectDataInput in) throws IOException {
         connectionSupplier = in.readObject();
+        httpServiceUrl = in.readString();
         String ref = in.readString();
         dataConnectionRef = ref == null ? null : DataConnectionRef.dataConnectionRef(ref);
         schemaSupplier = in.readObject();
         options = in.readObject();
         localParallelism = in.readInt();
-        httpServiceUrl = in.readString();
     }
 
     protected Validation commonValidation() {

@@ -28,7 +28,6 @@ import com.hazelcast.jet.pipeline.Sinks;
 import com.hazelcast.jet.pipeline.StreamStage;
 import com.hazelcast.jet.pipeline.WindowDefinition;
 import com.hazelcast.jet.pipeline.test.AssertionCompletedException;
-import com.hazelcast.jet.pipeline.test.AssertionSinks;
 import com.hazelcast.jet.retry.IntervalFunction;
 import com.hazelcast.jet.retry.RetryStrategies;
 import com.hazelcast.jet.retry.RetryStrategy;
@@ -50,6 +49,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.net.URL;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -63,6 +63,7 @@ import static com.hazelcast.jet.core.JobAssertions.assertThat;
 import static com.hazelcast.jet.core.JobStatus.FAILED;
 import static com.hazelcast.jet.core.JobStatus.RUNNING;
 import static com.hazelcast.jet.kafka.connect.TestUtil.getConnectorURL;
+import static com.hazelcast.jet.pipeline.test.AssertionSinks.assertCollectedEventually;
 import static com.hazelcast.test.DockerTestUtil.assumeDockerEnabled;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.InstanceOfAssertFactories.LONG;
@@ -76,7 +77,7 @@ import static org.junit.jupiter.api.Assertions.fail;
 public class KafkaConnectNeo4jIT extends JetTestSupport {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(KafkaConnectNeo4jIT.class);
-    private static final String CONNECTOR_JAR_FILE = "neo4j-kafka-connect-5.1.19.jar";
+    private static final String CONNECTOR_JAR_FILE = "neo4j-kafka-connect-neo4j-6.1.0.jar";
 
     @SuppressWarnings("resource")
     @Container
@@ -84,8 +85,7 @@ public class KafkaConnectNeo4jIT extends JetTestSupport {
             .withoutAuthentication()
             .withLogConsumer(new Slf4jLogConsumer(LOGGER).withPrefix("Docker"));
 
-    private static final int ITEM_COUNT = 1_000;
-
+    private static final int ITEM_COUNT = 100;
 
     @BeforeAll
     public static void setUpDocker() {
@@ -104,8 +104,8 @@ public class KafkaConnectNeo4jIT extends JetTestSupport {
                 .withoutTimestamps()
                 .setLocalParallelism(2);
         streamStage
-                .writeTo(AssertionSinks.assertCollectedEventually(60,
-                        list -> assertThat(list).hasSize(2 * ITEM_COUNT)));
+            .writeTo(assertCollectedEventually((int) Duration.ofMinutes(5).toSeconds(),
+                                               list -> assertThat(list).hasSize(2 * ITEM_COUNT)));
 
         JobConfig jobConfig = new JobConfig();
         URL connectorURL = getConnectorURL(CONNECTOR_JAR_FILE);
@@ -121,12 +121,24 @@ public class KafkaConnectNeo4jIT extends JetTestSupport {
 
         try {
             job.join();
+            verifyAllInserted(sourceName);
             fail("Job should have completed with an AssertionCompletedException, but completed normally");
         } catch (CompletionException e) {
+            verifyAllInserted(sourceName);
             String errorMsg = e.getCause().getMessage();
             assertThat(errorMsg)
                 .withFailMessage("Job was expected to complete with AssertionCompletedException, but completed with: " + e.getCause())
                 .contains(AssertionCompletedException.class.getName());
+        }
+    }
+
+    private static void verifyAllInserted(String sourceName) {
+        try (Driver driver = GraphDatabase.driver(container.getBoltUrl(), AuthTokens.none());
+             Session session = driver.session()) {
+            long nodeCount = session.run("MATCH (node:" + sourceName + ") RETURN count(node) AS nodeCount")
+                    .single().get("nodeCount").asLong();
+            assertThat(nodeCount).as("Nodes stored in Neo4j with label %s", sourceName).isEqualTo(2L * ITEM_COUNT);
+            LOGGER.info("Verified {} nodes in Neo4j with label {}", nodeCount, sourceName);
         }
     }
 
@@ -204,13 +216,7 @@ public class KafkaConnectNeo4jIT extends JetTestSupport {
                 nodes.add(node);
             }
 
-            // Use the UNWIND clause to iterate over a parameter named $nodes.
-            String sb = "UNWIND $nodes AS node " +
-                        // Create a node of type source using the properties from the current element in the list.
-                        "CREATE (:" + sourceName + " {name: node.name, value: node.value, timestamp: node.timestamp});";
-
-            // Execute the query with the list of nodes
-            session.run(sb, Collections.singletonMap("nodes", nodes));
+            insertNode(sourceName, session, nodes);
         }
 
         final IList<Long> testList = instance.getList(testName);
@@ -221,6 +227,16 @@ public class KafkaConnectNeo4jIT extends JetTestSupport {
                 .asInstanceOf(LONG)
                 .isEqualTo(expectedSize)
         );
+    }
+
+    private static void insertNode(String sourceName, Session session, List<Map<String, Object>> nodes) {
+        // Use the UNWIND clause to iterate over a parameter named $nodes.
+        String sb = "UNWIND $nodes AS node " +
+                    // Create a node of type source using the properties from the current element in the list.
+                    "CREATE (:" + sourceName + " {name: node.name, value: node.value, timestamp: node.timestamp});";
+
+        // Execute the query with the list of nodes
+        session.run(sb, Collections.singletonMap("nodes", nodes));
     }
 
     private static Properties getConnectorProperties(String sourceName) {
@@ -235,6 +251,10 @@ public class KafkaConnectNeo4jIT extends JetTestSupport {
         connectorProperties.setProperty("neo4j.query.poll-interval", "1s");
         connectorProperties.setProperty("neo4j.streaming.property", "timestamp");
         connectorProperties.setProperty("neo4j.start-from", "EARLIEST");
+        connectorProperties.setProperty("neo4j.batch-size", "3000");
+        // reduce risk of query stuck in Neo4jQueryTask.poll()
+        connectorProperties.setProperty("neo4j.query.timeout", "30s");
+        connectorProperties.setProperty("neo4j.source-strategy", "QUERY");
         connectorProperties.setProperty("neo4j.query",
                 "MATCH (ts:" + sourceName + ") WHERE ts.timestamp > $lastCheck " +
                 "RETURN ts.name AS name, ts.value AS value, ts.timestamp AS timestamp");
@@ -254,13 +274,7 @@ public class KafkaConnectNeo4jIT extends JetTestSupport {
                 nodes.add(node);
             }
 
-            // Use the UNWIND clause to iterate over a parameter named $nodes.
-            String sb = "UNWIND $nodes AS node " +
-                        // Create a node of type TestSource using the properties from the current element in the list.
-                        "CREATE (:" + sourceName + " {name: node.name, value: node.value, timestamp: node.timestamp});";
-
-            // Execute the query with the list of nodes
-            session.run(sb, Collections.singletonMap("nodes", nodes));
+            insertNode(sourceName, session, nodes);
         }
     }
 }

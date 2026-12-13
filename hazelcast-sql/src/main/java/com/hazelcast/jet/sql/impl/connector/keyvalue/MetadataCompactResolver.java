@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package com.hazelcast.jet.sql.impl.connector.map;
+package com.hazelcast.jet.sql.impl.connector.keyvalue;
 
 import com.google.common.collect.ImmutableMap;
 import com.hazelcast.internal.serialization.InternalSerializationService;
@@ -23,8 +23,6 @@ import com.hazelcast.internal.serialization.impl.compact.Schema;
 import com.hazelcast.internal.serialization.impl.compact.SchemaWriter;
 import com.hazelcast.internal.util.collection.DefaultedMap;
 import com.hazelcast.internal.util.collection.DefaultedMap.DefaultedMapBuilder;
-import com.hazelcast.jet.sql.impl.connector.keyvalue.KvMetadata;
-import com.hazelcast.jet.sql.impl.connector.keyvalue.KvMetadataResolver;
 import com.hazelcast.jet.sql.impl.inject.CompactUpsertTargetDescriptor;
 import com.hazelcast.nio.serialization.FieldKind;
 import com.hazelcast.sql.impl.QueryException;
@@ -53,7 +51,7 @@ import static com.hazelcast.jet.sql.impl.connector.keyvalue.KvMetadataResolver.g
 import static com.hazelcast.jet.sql.impl.connector.keyvalue.KvMetadataResolver.maybeAddDefaultField;
 
 public final class MetadataCompactResolver implements KvMetadataResolver {
-    static final MetadataCompactResolver INSTANCE = new MetadataCompactResolver();
+    public static final MetadataCompactResolver INSTANCE = new MetadataCompactResolver();
 
     private static final DefaultedMap<QueryDataTypeFamily, FieldKind> SQL_TO_COMPACT = new DefaultedMapBuilder<>(
             new EnumMap<>(ImmutableMap.<QueryDataTypeFamily, FieldKind>builder()

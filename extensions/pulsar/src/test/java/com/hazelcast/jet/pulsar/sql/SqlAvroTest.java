@@ -30,6 +30,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInfo;
 
+import javax.annotation.Nonnull;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -61,8 +62,11 @@ public class SqlAvroTest extends PulsarTestSupport {
 
     private void createMapping(String schemaJson) {
         var schema = schemaJson == null ? "" : schemaJson.replace("'", "''");
-        new SqlTestSupport.SqlMapping("SqlAvroTest", "testPulsar").externalName(topicName)
-            .fields("__key varchar", "name varchar", "favoriteNumber int")
+        sql.executeUpdate("CREATE TYPE TestInnerObject (a int, b int)");
+
+        new SqlTestSupport.SqlMapping("SqlAvroTest", "testPulsar")
+            .externalName(topicName)
+            .fields("__key varchar", "id int", "name varchar", "favoriteNumber int", "innerObject TestInnerObject")
             .options("keyFormat", "varchar", "valueFormat", "avro")
             .optionsIf(schemaJson != null, "valueAvroSchema", schema)
             .createOrReplace(instances[0]);
@@ -70,18 +74,15 @@ public class SqlAvroTest extends PulsarTestSupport {
 
     @Test
     public void readsSqlDataFromJava() throws Exception {
-        createMapping(new String(Schema.AVRO(AvroUser.class).getSchemaInfo().getSchema(), UTF_8));
-        Map<String, AvroUser> results = Collections.synchronizedMap(new HashMap<>());
-        try (var reader = newReader(topicName, Schema.AVRO(AvroUser.class), results)) {
-            List<AvroUser> users = new ArrayList<>();
-            users.add(new AvroUser("Tomasz", 3));
-            users.add(new AvroUser("Mary", 12));
-            users.add(new AvroUser(null, null));
+        createMapping(new String(Schema.AVRO(TestUser.class).getSchemaInfo().getSchema(), UTF_8));
+        Map<String, TestUser> results = Collections.synchronizedMap(new HashMap<>());
+        try (var reader = newReader(topicName, Schema.AVRO(TestUser.class), results)) {
+            List<TestUser> users = testUsers();
 
             int i = 1;
-            for (AvroUser user : users) {
-                sql.executeUpdate("INSERT INTO SqlAvroTest (__key, name, favoriteNumber) VALUES (?, ?, ?)",
-                                  String.valueOf(i++), user.getName(), user.getFavoriteNumber());
+            for (TestUser user : users) {
+                sql.executeUpdate("INSERT INTO SqlAvroTest (__key, id, name, favoriteNumber, innerObject) VALUES (?, ?, ?, ?, ?)",
+                                  String.valueOf(i++), user.getId(), user.getName(), user.getFavoriteNumber(), user.getInnerObject());
             }
 
             reader.hasMessageAvailable();
@@ -96,74 +97,89 @@ public class SqlAvroTest extends PulsarTestSupport {
     }
 
     @Test
+    public void readsSqlRowDataFromJava() throws Exception {
+        createMapping(new String(Schema.AVRO(TestUser.class).getSchemaInfo().getSchema(), UTF_8));
+        Map<String, TestUser> results = Collections.synchronizedMap(new HashMap<>());
+        try (var reader = newReader(topicName, Schema.AVRO(TestUser.class), results)) {
+            sql.executeUpdate("INSERT INTO SqlAvroTest VALUES ('1', 1, 'Tomasz', 3, (1, 1))");
+            sql.executeUpdate("INSERT INTO SqlAvroTest VALUES ('2', 2, 'Mary', 12, (2, 2))");
+            sql.executeUpdate("INSERT INTO SqlAvroTest VALUES ('3', 3, NULL, NULL, NULL)");
+
+            List<TestUser> users = testUsers();
+            assertTrueEventually(() -> assertThat(results).containsAllEntriesOf(Map.of(
+                "1", users.get(0), "2", users.get(1), "3", users.get(2))));
+        }
+    }
+
+    @Test
     public void readsJavaDataFromSql() throws Exception {
-        createMapping(new String(Schema.AVRO(AvroUser.class).getSchemaInfo().getSchema(), UTF_8));
-        try (Producer<AvroUser> producer = getClient()
-                    .newProducer(Schema.AVRO(AvroUser.class))
-                    .topic(topicName)
-                    .create()) {
-            List<AvroUser> users = new ArrayList<>();
-            users.add(new AvroUser("Tomasz", 3));
-            users.add(new AvroUser("Mary", 12));
-            users.add(new AvroUser(null, null));
+        createMapping(new String(Schema.AVRO(TestUser.class).getSchemaInfo().getSchema(), UTF_8));
+        try (Producer<TestUser> producer = getClient()
+                                               .newProducer(Schema.AVRO(TestUser.class))
+                                               .topic(topicName)
+                                               .create()) {
+            List<TestUser> users = testUsers();
 
             List<SqlTestSupport.Row> expected = new ArrayList<>();
             int i = 1;
-            for (AvroUser user : users) {
+            for (TestUser user : users) {
                 int id = i++;
                 producer.newMessage().key(String.valueOf(id)).value(user).send();
-                expected.add(new SqlTestSupport.Row(String.valueOf(id), user.getName(), user.getFavoriteNumber()));
+                expected.add(expectedRow(user));
             }
-            assertRowsEventuallyInAnyOrder(instances[0], "SELECT * FROM SqlAvroTest", expected);
+            assertRowsEventuallyInAnyOrder(instances[0],
+                                           "SELECT __key, id, name, favoriteNumber, t.innerObject.a, t.innerObject.b FROM SqlAvroTest t", expected);
         }
     }
 
     @Test
     public void sendsAndReadsMessages() {
         createMapping(null);
-        List<AvroUser> users = new ArrayList<>();
-        users.add(new AvroUser("Tomasz", 3));
-        users.add(new AvroUser("Mary", 12));
-        users.add(new AvroUser(null, null));
+        List<TestUser> users = testUsers();
 
-        int i = 1;
-        for (AvroUser user : users) {
-            sql.executeUpdate("INSERT INTO SqlAvroTest VALUES (?, ?, ?)",
-                              String.valueOf(i++), user.getName(), user.getFavoriteNumber());
+        for (TestUser user : users) {
+            sql.executeUpdate("INSERT INTO SqlAvroTest (__key, id, name, favoriteNumber, innerObject) VALUES (?, ?, ?, ?, ?)",
+                              String.valueOf(user.getId()), user.getId(), user.getName(), user.getFavoriteNumber(),
+                              user.getInnerObject());
         }
 
-        i = 1;
         List<SqlTestSupport.Row> expected = new ArrayList<>();
-        for (AvroUser user : users) {
-            expected.add(new SqlTestSupport.Row(String.valueOf(i++), user.getName(), user.getFavoriteNumber()));
+        for (TestUser user : users) {
+            expected.add(expectedRow(user));
         }
-        assertRowsEventuallyInAnyOrder(instances[0], "SELECT * FROM SqlAvroTest", expected);
+        assertRowsEventuallyInAnyOrder(instances[0],
+                                       "SELECT __key, id, name, favoriteNumber, t.innerObject.a, t.innerObject.b FROM SqlAvroTest t", expected);
     }
 
     @Test
     public void readsGenericRecordsWithDifferentSchemaVersions() throws Exception {
         createMapping(null);
-        var oldSchema = SchemaBuilder.record("jet.sql").fields().optionalString("name").endRecord();
+        var oldSchema = SchemaBuilder.record("jet.sql").fields()
+                                     .optionalString("name")
+                                     .requiredInt("id")
+                                     .endRecord();
         var newSchema = SchemaBuilder.record("jet.sql").fields()
-                .optionalInt("favoriteNumber")
-                .optionalString("name")
-                .endRecord();
+                                     .optionalInt("favoriteNumber")
+                                     .optionalString("name")
+                                     .requiredInt("id")
+                                     .endRecord();
 
-        produceGenericRecord(oldSchema, "1", "Tomasz", null);
-        produceGenericRecord(newSchema, "2", "Mary", 12);
+        produceGenericRecord(oldSchema, 1, "Tomasz", null);
+        produceGenericRecord(newSchema, 2, "Mary", 12);
 
-        assertRowsEventuallyInAnyOrder(instances[0], "SELECT * FROM SqlAvroTest", List.of(
-                new SqlTestSupport.Row("1", "Tomasz", null),
-                new SqlTestSupport.Row("2", "Mary", 12)));
+        assertRowsEventuallyInAnyOrder(instances[0], "SELECT id, name, favoriteNumber FROM SqlAvroTest", List.of(
+            new SqlTestSupport.Row(1, "Tomasz", null),
+            new SqlTestSupport.Row(2, "Mary", 12)));
     }
 
     @Test
     public void writesSqlDataAsGenericRecords() throws Exception {
         createMapping(null);
         Map<String, org.apache.pulsar.client.api.schema.GenericRecord> results =
-                Collections.synchronizedMap(new HashMap<>());
+            Collections.synchronizedMap(new HashMap<>());
         try (var reader = newReader(topicName, Schema.AUTO_CONSUME(), results)) {
-            sql.executeUpdate("INSERT INTO SqlAvroTest VALUES ('1', 'Tomasz', 3)");
+            sql.executeUpdate("INSERT INTO SqlAvroTest (__key, id, name, favoriteNumber) "
+                                  + "VALUES ('1', 1, 'Tomasz', 3)");
             assertTrueEventually(() -> {
                 assertThat(results).containsKey("1");
                 assertThat(results.get("1").getField("name")).isEqualTo("Tomasz");
@@ -172,19 +188,35 @@ public class SqlAvroTest extends PulsarTestSupport {
         }
     }
 
-    private void produceGenericRecord(org.apache.avro.Schema schema, String key, String name, Integer number)
-            throws Exception {
+    private void produceGenericRecord(org.apache.avro.Schema schema, int key, String name, Integer number)
+        throws Exception {
         var pulsarSchema = Schema.generic(SchemaInfo.builder()
-                .name(schema.getFullName())
-                .type(SchemaType.AVRO)
-                .schema(schema.toString().getBytes(UTF_8))
-                .build());
-        var record = pulsarSchema.newRecordBuilder().set("name", name);
+                                                    .name(schema.getFullName())
+                                                    .type(SchemaType.AVRO)
+                                                    .schema(schema.toString().getBytes(UTF_8))
+                                                    .build());
+        var record = pulsarSchema.newRecordBuilder()
+                                 .set("id", key)
+                                 .set("name", name);
         if (schema.getField("favoriteNumber") != null) {
             record.set("favoriteNumber", number);
         }
         try (var producer = getClient().newProducer(pulsarSchema).topic(topicName).create()) {
-            producer.newMessage().key(key).value(record.build()).send();
+            producer.newMessage().key(String.valueOf(key)).value(record.build()).send();
         }
+    }
+
+    private static @Nonnull List<TestUser> testUsers() {
+        List<TestUser> users = new ArrayList<>();
+        users.add(new TestUser(1, "Tomasz", 3, new TestInnerObject(1, 1)));
+        users.add(new TestUser(2, "Mary", 12, new TestInnerObject(2, 2)));
+        users.add(new TestUser(3, null, null, null));
+        return users;
+    }
+
+    private static SqlTestSupport.Row expectedRow(TestUser user) {
+        TestInnerObject inner = user.getInnerObject();
+        return new SqlTestSupport.Row(String.valueOf(user.getId()), user.getId(), user.getName(), user.getFavoriteNumber(),
+                                      inner == null ? null : inner.getA(), inner == null ? null : inner.getB());
     }
 }

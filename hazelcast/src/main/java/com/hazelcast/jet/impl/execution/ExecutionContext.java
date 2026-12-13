@@ -60,6 +60,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
 
@@ -68,6 +69,7 @@ import static com.hazelcast.internal.util.ExceptionUtil.withTryCatch;
 import static com.hazelcast.jet.Util.idToString;
 import static com.hazelcast.jet.core.metrics.MetricNames.EXECUTION_COMPLETION_TIME;
 import static com.hazelcast.jet.core.metrics.MetricNames.EXECUTION_START_TIME;
+import static com.hazelcast.jet.impl.util.JetExceptionUtil.rethrow;
 import static com.hazelcast.jet.impl.util.Util.doWithClassLoader;
 import static com.hazelcast.spi.impl.executionservice.ExecutionService.JOB_OFFLOADABLE_EXECUTOR;
 import static java.util.Collections.emptyList;
@@ -108,7 +110,8 @@ public class ExecutionContext implements DynamicMetricsProvider {
     private final Map<SenderReceiverKey, Queue<byte[]>> receiverQueuesMap;
 
     private List<VertexDef> vertices = emptyList();
-    private List<Tasklet> tasklets = emptyList();
+    // Publish the tasklets for metrics and execution only once the plan has finished building the list.
+    private volatile List<Tasklet> tasklets = emptyList();
 
     // future which is completed only after all tasklets are completed and contains execution result
     private volatile CompletableFuture<Void> executionFuture;
@@ -125,6 +128,10 @@ public class ExecutionContext implements DynamicMetricsProvider {
 
     private InternalSerializationService serializationService;
     private final AtomicBoolean executionCompleted = new AtomicBoolean();
+
+    // Delivers the tasklets to cleanup once initialization has exited, even if it failed.
+    // Light-job contexts created by incoming packets may never be initialized.
+    private volatile CompletableFuture<List<Tasklet>> initializationFuture = completedFuture(emptyList());
 
     public ExecutionContext(NodeEngineImpl nodeEngine, long jobId, long executionId, boolean isLightJob) {
         this.jobId = jobId;
@@ -148,31 +155,64 @@ public class ExecutionContext implements DynamicMetricsProvider {
             @Nonnull Address coordinator,
             @Nonnull Set<Address> participants,
             @Nonnull ExecutionPlan plan) {
-        this.coordinator = coordinator;
-        this.participants = participants;
+        CompletableFuture<List<Tasklet>> initializationDone = new CompletableFuture<>();
+        try {
+            synchronized (executionLock) {
+                checkCancellation();
+                initializationFuture = initializationDone;
+                this.coordinator = coordinator;
+                this.participants = participants;
 
-        JobConfig jobConfig = plan.getJobConfig();
-        jobName = jobConfig.getName() == null ? jobName : jobConfig.getName();
+                JobConfig jobConfig = plan.getJobConfig();
+                jobName = jobConfig.getName() == null ? jobName : jobConfig.getName();
 
-        // Must be populated early, so all processor suppliers are
-        // available to be completed in the case of init failure
-        vertices = plan.getVertices();
-        snapshotContext = new SnapshotContext(
-            nodeEngine.getLogger(SnapshotContext.class),
-            jobNameAndExecutionId(),
-            plan.lastSnapshotId(),
-            jobConfig.getProcessingGuarantee(),
-            plan.isRequireSnapshotBeforeProcessing()
-        );
+                vertices = plan.getVertices();
+                snapshotContext = new SnapshotContext(
+                    nodeEngine.getLogger(SnapshotContext.class),
+                    jobNameAndExecutionId(),
+                    plan.lastSnapshotId(),
+                    jobConfig.getProcessingGuarantee(),
+                    plan.isRequireSnapshotBeforeProcessing()
+                );
 
-        serializationService = isLightJob
-                ? (InternalSerializationService) nodeEngine.getSerializationService()
-                : ((JetServiceBackend) nodeEngine.getService(JetServiceBackend.SERVICE_NAME))
-                        .createSerializationService(jobConfig.getSerializerConfigs());
+                serializationService = isLightJob
+                        ? (InternalSerializationService) nodeEngine.getSerializationService()
+                        : jetServiceBackend.createSerializationService(jobConfig.getSerializerConfigs());
 
-        metricsEnabled = jobConfig.isMetricsEnabled() && nodeEngine.getConfig().getMetricsConfig().isEnabled();
-        return plan.initialize(nodeEngine, jobId, executionId, snapshotContext, tempDirectories, serializationService)
-                .thenAccept(ignored -> initWithPlan(plan));
+                metricsEnabled = jobConfig.isMetricsEnabled() && nodeEngine.getConfig().getMetricsConfig().isEnabled();
+            }
+            // User initialization must run outside executionLock so cancellation can signal the execution.
+            return plan.initialize(nodeEngine, jobId, executionId, snapshotContext, tempDirectories,
+                            serializationService)
+                    .<Void>handle((ignored, error) -> {
+                        // Preserve the cancellation if it raced with an initialization failure.
+                        checkCancellation();
+                        if (error != null) {
+                            throw rethrow(error);
+                        }
+                        initWithPlan(plan);
+                        return null;
+                    })
+                    .whenComplete((ignored, error) -> initializationDone.complete(plan.getTasklets()));
+        } catch (Throwable error) {
+            try {
+                checkCancellation();
+                throw error;
+            } finally {
+                initializationDone.complete(plan.getTasklets());
+            }
+        }
+    }
+
+    private void checkCancellation() {
+        // termination signals cancellation before cleanup marks the execution complete.
+        boolean completed = executionCompleted.get();
+        if (cancellationFuture.isDone()) {
+            cancellationFuture.join();
+        }
+        if (completed) {
+            throw new CancellationException("Execution already completed: " + jobNameAndExecutionId());
+        }
     }
 
     private void initWithPlan(@Nonnull ExecutionPlan plan) {
@@ -208,7 +248,6 @@ public class ExecutionContext implements DynamicMetricsProvider {
             }
         }
         this.senderMap = unmodifiableMap(senderMapTmp);
-
         tasklets = plan.getTasklets();
     }
 
@@ -251,47 +290,64 @@ public class ExecutionContext implements DynamicMetricsProvider {
         }
     }
 
+    public boolean isInitializing() {
+        return !initializationFuture.isDone();
+    }
+
     /**
      * Complete local execution. If local execution was started, it should be
      * called after execution has completed.
      */
     public CompletableFuture<Void> completeExecution(Throwable error) {
-        assert executionFuture == null || executionFuture.isDone()
-                : "If execution was begun, then completeExecution() should not be called before execution is done.";
+        CompletableFuture<List<Tasklet>> initializationDone;
+        synchronized (executionLock) {
+            assert executionFuture == null || executionFuture.isDone()
+                    : "If execution was begun, then completeExecution() should not be called before execution is done.";
 
-        if (!executionCompleted.compareAndSet(false, true)) {
-            return completedFuture(null);
-        }
-        for (Tasklet tasklet : tasklets) {
-            try {
-                tasklet.close();
-            } catch (Throwable e) {
-                logger.severe(jobNameAndExecutionId()
-                        + " encountered an exception in Processor.close(), ignoring it", e);
+            if (!executionCompleted.compareAndSet(false, true)) {
+                return completedFuture(null);
             }
+            initializationDone = initializationFuture;
         }
 
         JobClassLoaderService jobClassloaderService = jetServiceBackend.getJobClassLoaderService();
-        List<CompletableFuture<Void>> futures = new ArrayList<>(vertices.size());
-
         ExecutorService offloadExecutor = nodeEngine.getExecutionService().getExecutor(JOB_OFFLOADABLE_EXECUTOR);
-        for (VertexDef vertex : vertices) {
-            ProcessorSupplier processorSupplier = vertex.processorSupplier();
-            RunnableEx closeAction = () -> {
+        // Keep execution resources alive until initialization has stopped using them. Processors must
+        // close before their suppliers, which may own the clients and other resources they use.
+        return initializationDone.thenCompose(taskletsToClose -> {
+            for (Tasklet tasklet : taskletsToClose) {
                 try {
-                    ClassLoader processorCl = isLightJob ?
-                            null : jobClassloaderService.getProcessorClassLoader(jobId, vertex.name());
-                    doWithClassLoader(processorCl, () -> processorSupplier.close(error));
+                    tasklet.close();
                 } catch (Throwable e) {
                     logger.severe(jobNameAndExecutionId()
-                            + " encountered an exception in ProcessorSupplier.close(), ignoring it", e);
+                            + " encountered an exception in Processor.close(), ignoring it", e);
                 }
-            };
-            Executor executor = processorSupplier.closeIsCooperative() ? CALLER_RUNS : offloadExecutor;
-            futures.add(runAsync(closeAction, executor));
-        }
+            }
 
-        return CompletableFuture.allOf(futures.toArray(new CompletableFuture[0]))
+            List<CompletableFuture<Void>> futures = new ArrayList<>(vertices.size());
+            for (VertexDef vertex : vertices) {
+                ProcessorSupplier processorSupplier = vertex.processorSupplier();
+                RunnableEx closeAction = () -> {
+                    try {
+                        ClassLoader processorCl = isLightJob ?
+                                null : jobClassloaderService.getProcessorClassLoader(jobId, vertex.name());
+                        doWithClassLoader(processorCl, () -> processorSupplier.close(error));
+                    } catch (Throwable e) {
+                        logger.severe(jobNameAndExecutionId()
+                                + " encountered an exception in ProcessorSupplier.close(), ignoring it", e);
+                    }
+                };
+                Executor executor = processorSupplier.closeIsCooperative() ? CALLER_RUNS : offloadExecutor;
+                try {
+                    futures.add(runAsync(closeAction, executor));
+                } catch (RejectedExecutionException e) {
+                    // A deferred cleanup can outlive the offload executor during member shutdown.
+                    closeAction.run();
+                }
+            }
+
+            return CompletableFuture.allOf(futures.toArray(new CompletableFuture[0]));
+        })
                 .whenComplete(withTryCatch(logger, (ignored, e) -> {
                     tempDirectories.forEach((k, dir) -> {
                         try {

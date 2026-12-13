@@ -116,19 +116,20 @@ public class ClientQueryCacheEventService implements QueryCacheEventService {
     }
 
     @Override
-    public void publish(String mapName, String cacheId, Object event,
+    public boolean publish(String mapName, String cacheId, Object event,
                         int orderKey, Extractors extractors) {
         checkHasText(mapName, "mapName");
         checkHasText(cacheId, "cacheId");
         checkNotNull(event, "event cannot be null");
 
-
         Collection<ListenerInfo> listeners = getListeners(mapName, cacheId);
+        boolean published = false;
         for (ListenerInfo info : listeners) {
             if (!canPassFilter(event, info.getFilter(), extractors)) {
                 continue;
             }
 
+            published = true;
             try {
                 executor.execute(new EventDispatcher(event, info, orderKey,
                         serializationService, EVENT_QUEUE_TIMEOUT_MILLIS));
@@ -138,6 +139,7 @@ public class ClientQueryCacheEventService implements QueryCacheEventService {
                         + ", QueryCache=[ " + cacheId + "]" + ", Event=[" + event + "]");
             }
         }
+        return published;
     }
 
     private boolean canPassFilter(Object eventData,

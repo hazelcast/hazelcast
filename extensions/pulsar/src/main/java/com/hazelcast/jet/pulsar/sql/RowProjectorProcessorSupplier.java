@@ -59,18 +59,18 @@ final class RowProjectorProcessorSupplier implements ProcessorSupplier, DataSeri
     private PulsarClient pulsarClient;
 
     @SuppressWarnings("unused")
-    private RowProjectorProcessorSupplier() {
+    RowProjectorProcessorSupplier() {
     }
 
     RowProjectorProcessorSupplier(
-            PulsarSourceConfig pulsarConfig,
-            FunctionEx<ExpressionEvalContext, EventTimePolicy<JetSqlRow>> eventTimePolicyProvider,
-            QueryPath[] paths,
-            QueryDataType[] types,
-            QueryTargetDescriptor keyDescriptor,
-            QueryTargetDescriptor valueDescriptor,
-            Expression<Boolean> predicate,
-            List<Expression<?>> projection
+        PulsarSourceConfig pulsarConfig,
+        FunctionEx<ExpressionEvalContext, EventTimePolicy<JetSqlRow>> eventTimePolicyProvider,
+        QueryPath[] paths,
+        QueryDataType[] types,
+        QueryTargetDescriptor keyDescriptor,
+        QueryTargetDescriptor valueDescriptor,
+        Expression<Boolean> predicate,
+        List<Expression<?>> projection
     ) {
         this.pulsarConfig = pulsarConfig;
         this.eventTimePolicyProvider = eventTimePolicyProvider;
@@ -100,7 +100,11 @@ final class RowProjectorProcessorSupplier implements ProcessorSupplier, DataSeri
         List<Processor> processors = new ArrayList<>(count);
         for (int i = 0; i < count; i++) {
             KvRowProjector projector = projectorSupplier.get(evalContext, extractors);
-            pulsarConfig.setProjectionFn(msg -> projector.project(msg.getKey(), msg.getValue()));
+            pulsarConfig.setProjectionFn(msg -> {
+                String key = msg.getKey();
+                Object value = msg.getValue();
+                return projector.project(key, value);
+            });
 
             var rawTypeConf = new PulsarSourceConfig(pulsarConfig);
             Processor processor = new StreamPulsarViaReaderP<>(rawTypeConf, eventTimePolicy, pulsarClient);

@@ -20,6 +20,8 @@ import com.hazelcast.internal.util.Clock;
 
 import java.util.concurrent.atomic.AtomicIntegerFieldUpdater;
 
+import static com.hazelcast.internal.util.JVMUtil.OBJECT_HEADER_SIZE;
+import static com.hazelcast.internal.util.JVMUtil.REFERENCE_COST_IN_BYTES;
 import static java.util.concurrent.atomic.AtomicIntegerFieldUpdater.newUpdater;
 
 
@@ -27,6 +29,9 @@ import static java.util.concurrent.atomic.AtomicIntegerFieldUpdater.newUpdater;
  * Contains common functionality which is needed by a {@link QueryCacheRecord} instance.
  */
 abstract class AbstractQueryCacheRecord implements QueryCacheRecord {
+
+    static final long RECORD_HEAP_COST = OBJECT_HEADER_SIZE + 2L * Long.BYTES
+            + Integer.BYTES + REFERENCE_COST_IN_BYTES;
 
     private static final AtomicIntegerFieldUpdater<AbstractQueryCacheRecord> ACCESS_HIT =
             newUpdater(AbstractQueryCacheRecord.class, "hits");

@@ -94,7 +94,7 @@ public class PulsarSourceConsumerTest extends PulsarTestSupport {
     public void when_projectionFunctionProvided_thenAppliedToReadRecords(
         @CartesianTest.Values(booleans = {true, false}) boolean partitioned,
         @CartesianTest.Enum(ProcessingGuarantee.class) ProcessingGuarantee guarantee) {
-        assumeThat(guarantee).isNotEqualByComparingTo(NONE);
+        assumeThat(guarantee).isNotEqualTo(NONE);
         String topicName = randomName();
         createTopic(topicName, partitioned);
         // Add a suffix to messages so that this projectionFn does a bit more than byte->String conversion.
@@ -115,6 +115,7 @@ public class PulsarSourceConsumerTest extends PulsarTestSupport {
         assertThat(job).eventuallyHasStatus(RUNNING);
 
         produceMessages("hello-pulsar", topicName, ITEM_COUNT);
+
         assertTrueEventually(() -> assertEquals("# of Emitted items should be equal to # of published items",
                                                 ITEM_COUNT, values.size()));
 
@@ -173,8 +174,8 @@ public class PulsarSourceConsumerTest extends PulsarTestSupport {
         conf.addDataConnectionConfig(new DataConnectionConfig("myPulsar")
                                          .setShared(true)
                                          .setType("Pulsar")
-                                         .setProperty(PulsarDataConnection.Properties.BROKER_URL, getServiceUrl())
-                                         .setProperty(PulsarDataConnection.Properties.HTTP_SERVICE_URL,
+                                         .setProperty(PulsarProperties.BROKER_URL, getServiceUrl())
+                                         .setProperty(PulsarProperties.HTTP_SERVICE_URL,
                                                       pulsarContainer.getHttpServiceUrl()));
 
         HazelcastInstance[] instances = new HazelcastInstance[2];

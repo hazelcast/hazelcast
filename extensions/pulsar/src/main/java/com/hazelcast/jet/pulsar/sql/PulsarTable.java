@@ -19,6 +19,7 @@ import com.hazelcast.core.HazelcastJsonValue;
 import com.hazelcast.function.SupplierEx;
 import com.hazelcast.jet.core.Vertex;
 import com.hazelcast.jet.pipeline.DataConnectionRef;
+import com.hazelcast.jet.pulsar.PulsarProperties;
 import com.hazelcast.jet.pulsar.PulsarSchema;
 import com.hazelcast.jet.pulsar.impl.PulsarConfig;
 import com.hazelcast.jet.pulsar.impl.PulsarSinkConfig;
@@ -36,23 +37,32 @@ import com.hazelcast.sql.impl.schema.map.MapTableField;
 import com.hazelcast.sql.impl.type.QueryDataType;
 import org.apache.pulsar.shade.org.apache.pulsar.common.naming.TopicName;
 
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
 
+import static com.hazelcast.jet.pulsar.ConnectionSuppliers.createClient;
 import static com.hazelcast.jet.sql.impl.connector.SqlConnector.AVRO_FORMAT;
+import static com.hazelcast.jet.sql.impl.connector.SqlConnector.COMPACT_FORMAT;
 import static com.hazelcast.jet.sql.impl.connector.SqlConnector.JAVA_FORMAT;
 import static com.hazelcast.jet.sql.impl.connector.SqlConnector.JSON_FLAT_FORMAT;
+import static com.hazelcast.jet.sql.impl.connector.SqlConnector.OPTION_PREFERRED_LOCAL_PARALLELISM;
 import static com.hazelcast.jet.sql.impl.connector.SqlConnector.OPTION_VALUE_CLASS;
 import static com.hazelcast.jet.sql.impl.connector.SqlConnector.OPTION_VALUE_FORMAT;
+import static java.lang.Boolean.parseBoolean;
+import static java.util.Objects.requireNonNullElse;
+import static com.hazelcast.jet.sql.impl.connector.SqlConnector.PORTABLE_FORMAT;
 
 class PulsarTable extends JetTable {
     static final String PULSAR_OPTION_PREFIX = "pulsar.";
+    static final String OPTION_BROKER_URL = PulsarProperties.BROKER_URL;
+    static final String OPTION_ENABLE_TRANSACTIONS = PulsarProperties.ENABLE_TRANSACTIONS;
+    static final String OPTION_HTTP_SERVICE_URL = PulsarProperties.HTTP_SERVICE_URL;
+    static final String CLIENT_PREFIX = PULSAR_OPTION_PREFIX + "client.";
+    static final String ADMIN_PREFIX = PULSAR_OPTION_PREFIX + "admin.";
     private final String topicName;
     private final String dataConnectionName;
     private final Map<String, String> options;
-    private transient Map<String, Object> pulsarOptions;
 
     private final QueryTargetDescriptor keyQueryDescriptor;
     private final UpsertTargetDescriptor keyUpsertDescriptor;
@@ -96,28 +106,33 @@ class PulsarTable extends JetTable {
             sc.setTopic(topicName());
         }
         conf.setSchemaSupplier(resolveSchema());
-        conf.setOptions(pulsarOptions());
+        conf.setOptions(options);
+
         if (dataConnectionName() != null) {
             conf.setDataConnectionRef(DataConnectionRef.dataConnectionRef(dataConnectionName()));
+        } else {
+            // copy so PulsarTable won't get serialized in supplier
+            var optionsLocal = options;
+            final String brokerUrl = getOption(OPTION_BROKER_URL, CLIENT_PREFIX);
+            if (brokerUrl != null) {
+                final boolean enableTransactions = parseBoolean(requireNonNullElse(
+                    getOption(OPTION_ENABLE_TRANSACTIONS, CLIENT_PREFIX),
+                    "false"));
+
+                conf.setConnectionSupplier(
+                    () -> createClient(brokerUrl, enableTransactions, optionsLocal));
+            }
+
+            String httpServiceUrl = getOption(OPTION_HTTP_SERVICE_URL, ADMIN_PREFIX);
+            if (httpServiceUrl != null) {
+                conf.setHttpServiceUrl(httpServiceUrl);
+            }
         }
         return conf;
     }
 
-    /**
-     * SQL connector options starting with {@code pulsar.} will be translated into Pulsar options for source/sink.
-     */
-    Map<String, Object> pulsarOptions() {
-        if (pulsarOptions == null) {
-            pulsarOptions = new HashMap<>();
-            for (var entry : options.entrySet()) {
-                String key = entry.getKey();
-                if (key.startsWith(PULSAR_OPTION_PREFIX)) {
-                    String pulsarSpecificKey = key.substring(PULSAR_OPTION_PREFIX.length());
-                    pulsarOptions.put(pulsarSpecificKey, entry.getValue());
-                }
-            }
-        }
-        return pulsarOptions;
+    private String getOption(String optionName, String additionalPrefix) {
+        return PulsarProperties.getOption(optionName, options, additionalPrefix);
     }
 
     @SuppressWarnings("rawtypes")
@@ -133,7 +148,11 @@ class PulsarTable extends JetTable {
             SupplierEx resolvedSerializer = resolveSerializer(clazz);
             if (resolvedSerializer != null) {
                 return resolvedSerializer;
+            } else {
+                return PulsarPojoSchema.Supplier.INSTANCE;
             }
+        } else if (COMPACT_FORMAT.equals(format) || PORTABLE_FORMAT.equals(format)) {
+            return PulsarPojoSchema.Supplier.INSTANCE;
         } else if (AVRO_FORMAT.equals(format)) {
             return PulsarAvroSchema.supplier(valueUpsertDescriptor.getSchema().toString());
         } else {
@@ -218,7 +237,8 @@ class PulsarTable extends JetTable {
     }
 
     int preferredLocalParallelism() {
-        return Vertex.LOCAL_PARALLELISM_USE_DEFAULT;
+        return Integer.parseInt(options.getOrDefault(OPTION_PREFERRED_LOCAL_PARALLELISM,
+                                                     String.valueOf(Vertex.LOCAL_PARALLELISM_USE_DEFAULT)));
     }
 
     String getTopicName() {

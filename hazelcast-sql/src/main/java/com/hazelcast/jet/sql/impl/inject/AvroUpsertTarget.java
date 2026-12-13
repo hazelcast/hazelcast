@@ -17,12 +17,16 @@
 package com.hazelcast.jet.sql.impl.inject;
 
 import com.google.common.collect.ImmutableMap;
+import com.hazelcast.internal.serialization.InternalSerializationService;
 import com.hazelcast.internal.util.collection.DefaultedMap;
+import com.hazelcast.jet.sql.impl.extract.AvroQueryTarget;
+import com.hazelcast.query.impl.getters.Extractors;
 import com.hazelcast.sql.impl.QueryException;
 import com.hazelcast.sql.impl.expression.RowValue;
 import com.hazelcast.sql.impl.type.QueryDataType;
 import org.apache.avro.Schema;
 import org.apache.avro.generic.GenericData.Record;
+import org.apache.avro.generic.GenericRecord;
 import org.apache.avro.generic.GenericRecordBuilder;
 
 import javax.annotation.Nullable;
@@ -72,11 +76,13 @@ public class AvroUpsertTarget implements UpsertTarget {
             List.of(STRING));
 
     private final Schema schema;
+    private final Extractors extractors;
 
     private GenericRecordBuilder record;
 
-    AvroUpsertTarget(Schema schema) {
+    AvroUpsertTarget(Schema schema, InternalSerializationService serializationService) {
         this.schema = schema;
+        this.extractors = Extractors.newBuilder(serializationService).build();
     }
 
     @Override
@@ -118,7 +124,8 @@ public class AvroUpsertTarget implements UpsertTarget {
                     }
                     GenericRecordBuilder nestedRecord = new GenericRecordBuilder(fieldSchema);
                     for (int i = 0; i < injectors.size(); i++) {
-                        injectors.get(i).set(nestedRecord, ((RowValue) value).getValues().get(i));
+                        String fieldName = type.getObjectFields().get(i).getName();
+                        injectors.get(i).set(nestedRecord, extractField(value, fieldName, i));
                     }
                     record.set(path, nestedRecord.build());
                 };
@@ -151,6 +158,20 @@ public class AvroUpsertTarget implements UpsertTarget {
                 };
             default:
                 throw QueryException.error("Schema type " + fieldSchemaType + " is unsupported (field=" + path + ")");
+        }
+    }
+
+    private Object extractField(Object value, String fieldName, int index) {
+        if (value instanceof RowValue row) {
+            return row.getValues().get(index);
+        }
+        if (value instanceof GenericRecord record) {
+            return AvroQueryTarget.extractValue(record, fieldName);
+        }
+        try {
+            return extractors.extract(value, fieldName, false);
+        } catch (Exception e) {
+            throw QueryException.error("Failed to extract field '" + fieldName + "' from " + value.getClass().getName(), e);
         }
     }
 

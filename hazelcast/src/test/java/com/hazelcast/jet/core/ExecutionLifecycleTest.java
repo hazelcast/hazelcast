@@ -90,7 +90,7 @@ import static com.hazelcast.jet.core.TestProcessors.MockPMS.assertsWhenOneJob;
 import static com.hazelcast.jet.core.TestUtil.assertExceptionInCauses;
 import static com.hazelcast.jet.core.TestUtil.executeAndPeel;
 import static com.hazelcast.jet.core.processor.Processors.noopP;
-import static com.hazelcast.jet.impl.JobClassLoaderService.JobPhase.COORDINATOR;
+import static com.hazelcast.jet.impl.JobClassLoaderService.JobPhase.EXECUTION;
 import static com.hazelcast.jet.impl.JobExecutionRecord.NO_SNAPSHOT;
 import static com.hazelcast.jet.impl.TerminationMode.CANCEL_FORCEFUL;
 import static com.hazelcast.jet.impl.util.JetExceptionUtil.peel;
@@ -650,7 +650,7 @@ public class ExecutionLifecycleTest extends SimpleTestInClusterSupport {
                         jobId, executionId, jobConfig, NO_SNAPSHOT, false, false, null).get();
         ExecutionPlan executionPlan = executionPlans.get(membersView.getMember(localAddress));
 
-        jetServiceBackend.getJobClassLoaderService().getOrCreateClassLoader(jobConfig, jobId, COORDINATOR);
+        jetServiceBackend.getJobClassLoaderService().getOrCreateClassLoader(jobConfig, jobId, EXECUTION);
         Set<MemberInfo> participants = new HashSet<>(membersView.getMembers());
         jetServiceBackend.getJobExecutionService().initExecution(
                 jobId, executionId, localAddress, memberListVersion, participants, executionPlan

@@ -361,6 +361,7 @@
                                     net.openhft.affinity;resolution:=optional,
                                     jakarta.jms;resolution:=optional,
                                     org.osgi.framework;resolution:=optional,
+                                    org.joou;resolution:=optional,
                                     *
                                 </Import-Package>
                                 <Bundle-Name>Hazelcast(Core)</Bundle-Name>
@@ -699,7 +700,6 @@
         <dependency>
             <groupId>io.github.classgraph</groupId>
             <artifactId>classgraph</artifactId>
-            <version>4.8.198</version>
         </dependency>
         <dependency>
             <groupId>com.github.erosb</groupId>
@@ -851,7 +851,7 @@
         <dependency>
             <groupId>org.apache.groovy</groupId>
             <artifactId>groovy-all</artifactId>
-            <version>6.0.0</version>
+            <version>6.0.1</version>
             <type>pom</type>
             <scope>test</scope>
             <optional>true</optional>
@@ -902,7 +902,7 @@
         <dependency>
             <groupId>com.rabbitmq.jms</groupId>
             <artifactId>rabbitmq-jms</artifactId>
-            <version>3.9.0</version>
+            <version>3.9.1</version>
             <scope>test</scope>
         </dependency>
 

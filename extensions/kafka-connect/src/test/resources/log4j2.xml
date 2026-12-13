@@ -15,7 +15,7 @@
   ~ limitations under the License.
   -->
 
-<Configuration status="ERROR">
+<Configuration status="INFO">
     <Appenders>
         <Console name="Console" target="SYSTEM_OUT">
             <PatternLayout pattern="%d{ABSOLUTE} %5p |%X{test-name}| - [%c{1}] %t - %m%n"/>
@@ -26,8 +26,9 @@
             <AppenderRef ref="Console"/>
         </Root>
         <Logger name="com.hazelcast.jet" level="INFO"/>
-        <Logger name="com.hazelcast.jet.kafka.connect" level="INFO"/>
-        <Logger name="com.hazelcast.jet.kafka.connect.impl" level="INFO"/>
+        <Logger name="com.hazelcast.jet.kafka.connect" level="DEBUG"/>
+        <Logger name="com.hazelcast.jet.kafka.connect.impl" level="DEBUG"/>
+        <Logger name="org.neo4j" level="DEBUG"/>
 
     </Loggers>
 </Configuration>
