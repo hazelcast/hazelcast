@@ -96,6 +96,7 @@ public class OperationParkerImpl_populateTest extends HazelcastTestSupport {
         // a third member keeps the cluster alive once the listening member leaves
         factory.newHazelcastInstance();
         HazelcastInstance listening = factory.newHazelcastInstance();
+        waitAllForSafeState(factory.getAllHazelcastInstances());
 
         OperationParkerImpl operationParker = (OperationParkerImpl) getNode(owner).nodeEngine.getOperationParker();
         Address ownerAddress = getNode(owner).nodeEngine.getThisAddress();
