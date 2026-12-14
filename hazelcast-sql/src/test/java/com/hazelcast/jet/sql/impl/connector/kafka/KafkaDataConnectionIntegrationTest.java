@@ -47,7 +47,7 @@ public class KafkaDataConnectionIntegrationTest extends KafkaSqlTestSupport {
         createKafkaMappingUsingDataConnection(name1, dlName, constructMappingOptions("int", "varchar"));
         createKafkaMappingUsingDataConnection(name2, dlName, constructMappingOptions("varchar", "int"));
 
-        sqlService.execute("INSERT INTO " + name1 + " VALUES" +
+        sqlService.executeUpdate("INSERT INTO " + name1 + " VALUES" +
                 "(0, 'value-0')" +
                 ", (1, 'value-1')" +
                 ", (2, 'value-2')" +
@@ -68,7 +68,7 @@ public class KafkaDataConnectionIntegrationTest extends KafkaSqlTestSupport {
                 )
         );
 
-        sqlService.execute("INSERT INTO " + name2 + " VALUES" +
+        sqlService.executeUpdate("INSERT INTO " + name2 + " VALUES" +
                 "('value-0', 0)" +
                 ", ('value-1', 1)" +
                 ", ('value-2', 2)" +
@@ -98,7 +98,7 @@ public class KafkaDataConnectionIntegrationTest extends KafkaSqlTestSupport {
         createKafkaMappingUsingDataConnection(name, dcName, constructMappingOptions("int", "varchar"));
 
         try (SqlResult r = sqlService.execute("INSERT INTO " + name + " VALUES (0, 'value-0')")) {
-            assertThat(r.updateCount()).isZero();
+            assertThat(r.isRowSet()).isFalse();
         }
     }
 
@@ -113,7 +113,7 @@ public class KafkaDataConnectionIntegrationTest extends KafkaSqlTestSupport {
                         + "'auto.offset.reset' = 'latest')"); // changed option
 
         // TODO: move this error to mapping creation level.
-        assertThatThrownBy(() -> sqlService.execute(
+        assertThatThrownBy(() -> sqlService.executeUpdate(
                 "INSERT INTO " + name + " VALUES" + "(0, 'value-0')"))
                 .hasRootCauseInstanceOf(HazelcastException.class)
                 .hasMessageContaining("For shared Kafka producer, please provide all serialization options");
@@ -131,7 +131,7 @@ public class KafkaDataConnectionIntegrationTest extends KafkaSqlTestSupport {
         createKafkaMappingUsingDataConnection(name, dlName, constructMappingOptions("int", "varchar"));
 
         try (SqlResult r = sqlService.execute("INSERT INTO " + name + " VALUES (0, 'value-0')")) {
-            assertThat(r.updateCount()).isZero();
+            assertThat(r.isRowSet()).isFalse();
         }
 
         assertTipOfStream("SELECT * FROM " + name, singletonList(new Row(0, "value-0")));

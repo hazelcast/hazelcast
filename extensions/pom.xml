@@ -121,7 +121,7 @@
             <artifactId>hazelcast</artifactId>
             <scope>test</scope>
             <version>${project.version}</version>
-            <classifier>tests</classifier>
+            <type>test-jar</type>
         </dependency>
         <dependency>
             <groupId>com.hazelcast</groupId>

@@ -33,6 +33,8 @@ public interface QueryCacheRecord<V> extends Evictable {
      */
     Object getRawValue();
 
+    long getHeapCost();
+
     /**
      * Sets the access time of this {@link Evictable} in milliseconds.
      *

@@ -200,7 +200,8 @@ public class ExecutionPlan implements IdentifiedDataSerializable, Versioned {
                 ((JetServiceBackend) nodeEngine.getService(JetServiceBackend.SERVICE_NAME)).getJobClassLoaderService();
         this.executionId = executionId;
 
-        CompletableFuture<?> procSuppliersInitFuture = initProcSuppliers(jobId, tempDirectories, jobSerializationService);
+        CompletableFuture<?> procSuppliersInitFuture = initProcSuppliers(
+                jobId, tempDirectories, jobSerializationService);
 
         return procSuppliersInitFuture.thenAccept(r -> {
             initDag(jobSerializationService);

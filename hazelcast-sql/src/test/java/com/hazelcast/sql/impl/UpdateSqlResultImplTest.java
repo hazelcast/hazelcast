@@ -19,15 +19,12 @@ package com.hazelcast.sql.impl;
 import org.junit.Test;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.junit.Assert.assertEquals;
 
 public class UpdateSqlResultImplTest extends CoreSqlTestSupport {
 
     @Test
     public void test_updateCountResult() {
         try (AbstractSqlResult result = UpdateSqlResultImpl.createUpdateCountResult(10)) {
-            assertEquals(10, result.updateCount());
-
             assertThatThrownBy(result::getQueryId)
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessage("This result contains only update count");

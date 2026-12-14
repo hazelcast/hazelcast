@@ -763,7 +763,7 @@
         <dependency>
             <groupId>javax.cache</groupId>
             <artifactId>cache-tests</artifactId>
-            <classifier>tests</classifier>
+            <type>test-jar</type>
             <exclusions>
                 <exclusion>
                     <artifactId>junit</artifactId>

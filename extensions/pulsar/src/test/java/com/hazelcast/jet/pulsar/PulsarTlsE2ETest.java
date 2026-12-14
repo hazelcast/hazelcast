@@ -61,6 +61,7 @@ import static com.hazelcast.jet.core.JobStatus.RUNNING;
 import static com.hazelcast.jet.pipeline.DataConnectionRef.dataConnectionRef;
 import static com.hazelcast.jet.pulsar.PulsarDataConnection.pulsarDataConnectionConf;
 import static com.hazelcast.jet.pulsar.PulsarSchema.string;
+import static com.hazelcast.test.DockerTestUtil.assumeDockerEnabled;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -87,6 +88,7 @@ class PulsarTlsE2ETest extends JetTestSupport {
 
     @BeforeParameterizedClassInvocation
     static void startContainer(DockerImageName image) throws Exception {
+        assumeDockerEnabled();
         container = new TlsPulsarContainer(image);
         String host = HostAndPort.fromHost(container.getHost()).getHost();
         container

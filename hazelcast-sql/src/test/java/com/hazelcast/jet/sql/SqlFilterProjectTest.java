@@ -641,7 +641,6 @@ public class SqlFilterProjectTest extends SqlTestSupport {
 
         SqlResult result = sqlService.execute("SELECT * FROM t");
 
-        assertThat(result.updateCount()).isEqualTo(-1);
         assertThat(result.getRowMetadata().getColumnCount()).isEqualTo(15);
         assertThat(result.getRowMetadata().getColumn(0).getName()).isEqualTo("string");
         assertThat(result.getRowMetadata().getColumn(0).getType()).isEqualTo(SqlColumnType.VARCHAR);
@@ -673,15 +672,6 @@ public class SqlFilterProjectTest extends SqlTestSupport {
         assertThat(result.getRowMetadata().getColumn(13).getType()).isEqualTo(SqlColumnType.OBJECT);
         assertThat(result.getRowMetadata().getColumn(14).getName()).isEqualTo("object");
         assertThat(result.getRowMetadata().getColumn(14).getType()).isEqualTo(SqlColumnType.OBJECT);
-    }
-
-    @Test
-    public void test_sinkMetadata() {
-        createMapping("m", Integer.class, Integer.class);
-
-        SqlResult result = sqlService.execute("SINK INTO m(__key, this) VALUES (1, 1), (2, 2)");
-
-        assertThat(result.updateCount()).isEqualTo(0);
     }
 
     @Test

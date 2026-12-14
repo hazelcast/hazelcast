@@ -43,9 +43,9 @@
         <maven.javadoc.skip>true</maven.javadoc.skip>
     	<!--
 			When upgrading, consider if manually specified (to address dependency convergence) version of transitive dependencies should be upgraded:
-			- `org.jspecify:jspecify`
+			- `io.opentelemetry:opentelemetry-bom`
 		-->
-        <bigdataoss.version>4.0.11</bigdataoss.version>
+        <bigdataoss.version>4.0.12</bigdataoss.version>
     </properties>
 
     <build>

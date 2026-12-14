@@ -41,8 +41,9 @@ public interface QueryCacheEventService<E> {
      * @param event      event to publish
      * @param orderKey   use same order key for events which are required to be ordered
      * @param extractors extractors for the query cache
+     * @return whether at least one listener matched and publication was attempted
      */
-    void publish(String mapName, String cacheId, E event, int orderKey, Extractors extractors);
+    boolean publish(String mapName, String cacheId, E event, int orderKey, Extractors extractors);
 
     /**
      * Adds the listener to listen underlying IMap on all nodes.

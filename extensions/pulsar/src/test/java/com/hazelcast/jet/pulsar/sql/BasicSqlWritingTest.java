@@ -76,7 +76,7 @@ public class BasicSqlWritingTest extends PulsarTestSupport {
 
     @ParameterizedTest(name = "{0}, javaFormat={1}")
     @MethodSource("supportedValueTypes")
-    <T> void insertsIntoPulsarAndSelectsSupportedType(ValueType type, boolean javaFormat) throws Exception {
+    void insertsIntoPulsarAndSelectsSupportedType(ValueType type, boolean javaFormat) throws Exception {
         String topicName = "types_" + randomName().replace('-', '_');
         String mappingName = "pulsarTypes";
         String key = "test-key";
@@ -378,7 +378,7 @@ public class BasicSqlWritingTest extends PulsarTestSupport {
     @Test
     public void throwsCleanErrorWhenMappingCreatedWithoutDataConnection(TestInfo testInfo) {
         String testName = sanitizedTestName(testInfo);
-        sql.execute("CREATE MAPPING " + testName
+        sql.executeUpdate("CREATE MAPPING " + testName
                 + " (__key VARCHAR, this VARCHAR) TYPE Pulsar OPTIONS ('keyFormat'='varchar', 'valueFormat'='varchar')");
 
         assertThatThrownBy(() -> sql.executeUpdate("INSERT INTO " + testName + " (__key, this) VALUES ('1', 'v')"))

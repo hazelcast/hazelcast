@@ -332,6 +332,9 @@ public class MapService implements ManagedService, ChunkedMigrationAwareService,
 
     @Override
     public void provideDynamicMetrics(MetricDescriptor descriptor, MetricsCollectionContext context) {
+        mapServiceContext.getQueryCacheContext().getSubscriberContext().getEndToEndQueryCacheProvider()
+                .provideDynamicMetrics(descriptor, context);
+
         Map<String, LocalMapStats> stats = getStats();
         if (stats == null) {
             return;

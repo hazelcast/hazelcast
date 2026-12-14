@@ -194,6 +194,13 @@ public final class MetricDescriptorConstants {
     public static final String LIST_METRIC_CREATION_TIME = "creationTime";
     // ===[/LIST]======================================================
 
+    // ===[QUERY CACHE]=================================================
+    public static final String CQC_PREFIX = "cqc";
+    public static final String CQC_DISCRIMINATOR_NAME = "name";
+    public static final String CQC_TAG_MAP = "map";
+    public static final String CQC_TAG_CACHE = "cache";
+    // ===[/QUERY CACHE]================================================
+
     // ===[MAP]=========================================================
     public static final String MAP_PREFIX = "map";
     public static final String MAP_PREFIX_INDEX = "map.index";

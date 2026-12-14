@@ -53,7 +53,7 @@ public class SqlUpdateTest extends SqlTestSupport {
         map.put(2, 2);
         map.put(3, 3);
 
-        checkUpdateCount("UPDATE test_map SET this = 100 WHERE __key = 2", 0);
+        checkUpdateCount("UPDATE test_map SET this = 100 WHERE __key = 2");
         assertThat(map).containsExactlyInAnyOrderEntriesOf(ImmutableMap.of(1, 1, 2, 100, 3, 3));
     }
 
@@ -63,7 +63,7 @@ public class SqlUpdateTest extends SqlTestSupport {
         Map<Object, Object> map = instance().getMap("test_map");
         map.put(1, new Value(100, 200L, "300"));
 
-        checkUpdateCount("UPDATE test_map SET field1 = 200 WHERE __key = 1", 0);
+        checkUpdateCount("UPDATE test_map SET field1 = 200 WHERE __key = 1");
         assertThat(map).containsExactly(entry(1, new Value(200, 200L, "300")));
     }
 
@@ -73,7 +73,7 @@ public class SqlUpdateTest extends SqlTestSupport {
         Map<Object, Object> map = instance().getMap("test_map");
         map.put(1, new Value(100, 200L, "300"));
 
-        checkUpdateCount("UPDATE test_map SET field2 = 100 WHERE __key = 1", 0);
+        checkUpdateCount("UPDATE test_map SET field2 = 100 WHERE __key = 1");
         assertThat(map).containsExactly(entry(1, new Value(100, 100L, "300")));
     }
 
@@ -83,7 +83,7 @@ public class SqlUpdateTest extends SqlTestSupport {
         Map<Object, Object> map = instance().getMap("test_map");
         map.put(1, new Value(100, 200L, "300"));
 
-        checkUpdateCount("UPDATE test_map SET field3 = '400' WHERE __key = 1", 0);
+        checkUpdateCount("UPDATE test_map SET field3 = '400' WHERE __key = 1");
         assertThat(map).containsExactly(entry(1, new Value(100, 200L, "400")));
     }
 
@@ -93,7 +93,7 @@ public class SqlUpdateTest extends SqlTestSupport {
         Map<Object, Object> map = instance().getMap("test_map");
         map.put(1, new Value(100, 200L, "300"));
 
-        checkUpdateCount("UPDATE test_map SET field3 = '200', field1 = 400, field2 = 600 WHERE __key = 1", 0);
+        checkUpdateCount("UPDATE test_map SET field3 = '200', field1 = 400, field2 = 600 WHERE __key = 1");
         assertThat(map).containsExactly(entry(1, new Value(400, 600L, "200")));
     }
 
@@ -103,7 +103,7 @@ public class SqlUpdateTest extends SqlTestSupport {
         Map<Object, Object> map = instance().getMap("test_map");
         map.put(1, new Value(100, 200L, "300"));
 
-        checkUpdateCount("UPDATE test_map SET field2 = 4 * field1 WHERE __key = 1", 0);
+        checkUpdateCount("UPDATE test_map SET field2 = 4 * field1 WHERE __key = 1");
         assertThat(map).containsExactly(entry(1, new Value(100, 400L, "300")));
     }
 
@@ -113,7 +113,7 @@ public class SqlUpdateTest extends SqlTestSupport {
         Map<Object, Object> map = instance().getMap("test_map");
         map.put(1, new Value(100, 200L, "300"));
 
-        checkUpdateCount("UPDATE test_map SET field1 = CAST(field3 AS INT) WHERE __key = 1", 0);
+        checkUpdateCount("UPDATE test_map SET field1 = CAST(field3 AS INT) WHERE __key = 1");
         assertThat(map).containsExactly(entry(1, new Value(300, 200L, "300")));
     }
 
@@ -125,7 +125,7 @@ public class SqlUpdateTest extends SqlTestSupport {
         map.put(2, 2);
         map.put(3, 3);
 
-        checkUpdateCount("UPDATE test_map SET this = this + 1 WHERE __key = 1 OR __key = 3", 0);
+        checkUpdateCount("UPDATE test_map SET this = this + 1 WHERE __key = 1 OR __key = 3");
         assertThat(map).containsExactlyInAnyOrderEntriesOf(ImmutableMap.of(1, 2, 2, 2, 3, 4));
     }
 
@@ -136,7 +136,7 @@ public class SqlUpdateTest extends SqlTestSupport {
         map.put(1, 1);
         map.put(2, 2);
 
-        checkUpdateCount("UPDATE test_map SET this = this + 1 WHERE __key = 1 AND __key = 2", 0);
+        checkUpdateCount("UPDATE test_map SET this = this + 1 WHERE __key = 1 AND __key = 2");
         assertThat(map).containsExactlyInAnyOrderEntriesOf(ImmutableMap.of(1, 1, 2, 2));
     }
 
@@ -146,7 +146,7 @@ public class SqlUpdateTest extends SqlTestSupport {
         Map<Object, Object> map = instance().getMap("test_map");
         map.put(1, new Value(100, 200L, "300"));
 
-        checkUpdateCount("UPDATE test_map SET field3 = 'p-' || ? WHERE __key = 1", 0, "300");
+        checkUpdateCount("UPDATE test_map SET field3 = 'p-' || ? WHERE __key = 1", "300");
         assertThat(map).containsExactly(entry(1, new Value(100, 200L, "p-300")));
     }
 
@@ -156,7 +156,7 @@ public class SqlUpdateTest extends SqlTestSupport {
         Map<Object, Object> map = instance().getMap("test_map");
         map.put(1, new Value(100, 200L, "300"));
 
-        checkUpdateCount("UPDATE test_map SET field3 = '600' WHERE field1 = 100", 0);
+        checkUpdateCount("UPDATE test_map SET field3 = '600' WHERE field1 = 100");
         assertThat(map).containsExactly(entry(1, new Value(100, 200L, "600")));
     }
 
@@ -166,7 +166,7 @@ public class SqlUpdateTest extends SqlTestSupport {
         Map<Object, Object> map = instance().getMap("test_map");
         map.put(new Key(1), new Value(100, 200L, "300"));
 
-        checkUpdateCount("UPDATE test_map SET field3 = CAST(3 + keyField AS VARCHAR), field2 = 2 + 1, field1 = 1 WHERE keyField = 1", 0);
+        checkUpdateCount("UPDATE test_map SET field3 = CAST(3 + keyField AS VARCHAR), field2 = 2 + 1, field1 = 1 WHERE keyField = 1");
         assertThat(map).containsExactly(entry(new Key(1), new Value(1, 3L, "4")));
     }
 
@@ -176,7 +176,7 @@ public class SqlUpdateTest extends SqlTestSupport {
         Map<Object, Object> map = instance().getMap("test_map");
         map.put(new Key(1), "300");
 
-        checkUpdateCount("UPDATE test_map SET this = CAST(3 + keyField AS VARCHAR)", 0);
+        checkUpdateCount("UPDATE test_map SET this = CAST(3 + keyField AS VARCHAR)");
         assertThat(map).containsExactly(entry(new Key(1), "4"));
     }
 
@@ -186,7 +186,7 @@ public class SqlUpdateTest extends SqlTestSupport {
         Map<Key, Integer> map = instance().getMap("test_map");
         map.put(new Key(1), 1);
 
-        checkUpdateCount("UPDATE test_map SET this = CASE WHEN __key IS NULL THEN 2 ELSE 3 END", 0);
+        checkUpdateCount("UPDATE test_map SET this = CASE WHEN __key IS NULL THEN 2 ELSE 3 END");
         assertThat(map).containsExactly(entry(new Key(1), 3));
     }
 
@@ -196,7 +196,7 @@ public class SqlUpdateTest extends SqlTestSupport {
         Map<Object, Object> map = instance().getMap("test_map");
         map.put(1, new Value(100, 200L, "300"));
 
-        checkUpdateCount("UPDATE test_map SET field1 = CASE WHEN this IS NULL THEN 2 ELSE 3 END", 0);
+        checkUpdateCount("UPDATE test_map SET field1 = CASE WHEN this IS NULL THEN 2 ELSE 3 END");
         assertThat(map).containsExactly(entry(1, new Value(3, 200L, "300")));
     }
 
@@ -206,7 +206,7 @@ public class SqlUpdateTest extends SqlTestSupport {
         Map<Object, Object> map = instance().getMap("test_map");
         map.put(1, 1);
         map.put(2, 2);
-        checkUpdateCount("UPDATE test_map SET this = this + 1", 0);
+        checkUpdateCount("UPDATE test_map SET this = this + 1");
         assertThat(map).containsExactlyInAnyOrderEntriesOf(ImmutableMap.of(1, 2, 2, 3));
     }
 
@@ -217,7 +217,7 @@ public class SqlUpdateTest extends SqlTestSupport {
         map.put(1, 1);
         map.put(2, 2);
 
-        checkUpdateCount("UPDATE test_map SET this = this + 1 WHERE 1 = 1", 0);
+        checkUpdateCount("UPDATE test_map SET this = this + 1 WHERE 1 = 1");
         assertThat(map).containsExactlyInAnyOrderEntriesOf(ImmutableMap.of(1, 2, 2, 3));
     }
 
@@ -226,7 +226,7 @@ public class SqlUpdateTest extends SqlTestSupport {
         createMapping("test_map", int.class, int.class);
         instance().getMap("test_map").put(1, 1);
 
-        assertThatThrownBy(() -> execute("UPDATE test_map SET __key = 2"))
+        assertThatThrownBy(() -> executeUpdate("UPDATE test_map SET __key = 2"))
                 .hasMessageContaining("Cannot update '__key'");
     }
 
@@ -235,7 +235,7 @@ public class SqlUpdateTest extends SqlTestSupport {
         createMapping("test_map", Key.class, int.class);
         instance().getMap("test_map").put(new Key(1), 1);
 
-        assertThatThrownBy(() -> execute("UPDATE test_map SET keyField = 2"))
+        assertThatThrownBy(() -> executeUpdate("UPDATE test_map SET keyField = 2"))
                 .hasMessageContaining("Cannot update 'keyField'");
     }
 
@@ -245,7 +245,7 @@ public class SqlUpdateTest extends SqlTestSupport {
         Map<Key, Integer> map = instance().getMap("test_map");
         map.put(new Key(1), 1);
 
-        execute(
+        executeUpdate(
                 "CREATE OR REPLACE MAPPING test_map ("
                         + "__key OBJECT"
                         + ", this INT "
@@ -258,7 +258,7 @@ public class SqlUpdateTest extends SqlTestSupport {
                         + ")"
         );
 
-        assertThatThrownBy(() -> execute("UPDATE test_map SET __key = null"))
+        assertThatThrownBy(() -> executeUpdate("UPDATE test_map SET __key = null"))
                 .hasMessageContaining("Cannot update '__key'");
     }
 
@@ -268,7 +268,7 @@ public class SqlUpdateTest extends SqlTestSupport {
         Map<Object, Object> map = instance().getMap("test_map");
         map.put(1, new Value(100, 200L, "300"));
 
-        assertThatThrownBy(() -> execute("UPDATE test_map SET this = null"))
+        assertThatThrownBy(() -> executeUpdate("UPDATE test_map SET this = null"))
                 .hasMessageContaining("Cannot update 'this'");
     }
 
@@ -278,7 +278,7 @@ public class SqlUpdateTest extends SqlTestSupport {
         Map<Integer, Value> map = instance().getMap("test_map");
         map.put(1, new Value(1, 2L, "3"));
 
-        execute(
+        executeUpdate(
                 "CREATE OR REPLACE MAPPING test_map ("
                         + "__key INT"
                         + ", this OBJECT "
@@ -291,7 +291,7 @@ public class SqlUpdateTest extends SqlTestSupport {
                         + ")"
         );
 
-        assertThatThrownBy(() -> execute("UPDATE test_map SET this = null"))
+        assertThatThrownBy(() -> executeUpdate("UPDATE test_map SET this = null"))
                 .hasMessageContaining("Cannot update 'this'");
     }
 
@@ -300,22 +300,28 @@ public class SqlUpdateTest extends SqlTestSupport {
         createMapping("test_map", int.class, int.class);
         instance().getMap("test_map").put(1, 1);
 
-        assertThatThrownBy(() -> execute("UPDATE test_map SET this = null"))
+        assertThatThrownBy(() -> executeUpdate("UPDATE test_map SET this = null"))
                 .hasMessageContaining("Cannot assign null to value");
     }
 
     @Test
     public void when_updateUnknownMapping_then_fails() {
-        assertThatThrownBy(() -> execute("UPDATE test_map SET __key = 1"))
+        assertThatThrownBy(() -> executeUpdate("UPDATE test_map SET __key = 1"))
                 .hasMessageContaining("Object 'test_map' not found");
     }
 
-    private void checkUpdateCount(String sql, int expected, Object... params) {
-        assertThat(execute(sql, params).updateCount()).isEqualTo(expected);
+    private void checkUpdateCount(String sql, Object... params) {
+        try (SqlResult result = execute(sql, params)) {
+            assertThat(result.isRowSet()).isFalse();
+        }
     }
 
     private SqlResult execute(String sql, Object... params) {
         return instance().getSql().execute(sql, params);
+    }
+
+    private void executeUpdate(String sql, Object... params) {
+        instance().getSql().executeUpdate(sql, params);
     }
 
     public static class Key implements Serializable {

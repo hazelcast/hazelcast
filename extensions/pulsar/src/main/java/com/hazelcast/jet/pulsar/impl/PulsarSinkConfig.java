@@ -41,7 +41,7 @@ import static java.util.Collections.emptyMap;
 public class PulsarSinkConfig<E, M> extends PulsarConfig<M> implements DataSerializable, Serializable {
     @SuppressWarnings("rawtypes")
     private static final FunctionEx RETURN_NULL = anything -> null;
-    private static final Duration DEFAULT_TRANSACTION_TIMEOUT = Duration.ofMinutes(1);
+    private static final Duration DEFAULT_TRANSACTION_TIMEOUT = Duration.ofMinutes(5);
     private static final int DEFAULT_MAX_IN_FLIGHT_MESSAGES = EdgeConfig.DEFAULT_QUEUE_SIZE;
 
     @Serial

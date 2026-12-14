@@ -33,7 +33,6 @@ import com.hazelcast.internal.metrics.collectors.MetricsCollector;
 import com.hazelcast.internal.metrics.impl.MetricsCompressor;
 import com.hazelcast.internal.util.counters.Counter;
 import com.hazelcast.internal.util.counters.MwCounter;
-import com.hazelcast.jet.Util;
 import com.hazelcast.jet.core.TopologyChangedException;
 import com.hazelcast.jet.core.metrics.MetricNames;
 import com.hazelcast.jet.core.metrics.MetricTags;
@@ -121,7 +120,18 @@ public class JobExecutionService implements DynamicMetricsProvider {
 
     private final Set<Long> executionContextJobIds = ConcurrentHashMap.newKeySet();
 
-    // key: executionId
+    /**
+     * Local execution contexts keyed by execution ID. For each regular job,
+     * a member can have at most one registered execution at a time.
+     * <p>
+     * For comparison, for regular jobs, {@link #executionContextJobIds} reserves the job ID from registration through
+     * cleanup, including after the context has been removed from this map.
+     * An init attempt may acquire the job's classloaders to deserialize its
+     * plan before it can reserve the job ID.
+     * <p>
+     * This map may also contain uninitialized light-job placeholders created
+     * on operation arrival, using the execution ID as the job ID.
+     */
     private final ConcurrentMap<Long, ExecutionContext> executionContexts = new ConcurrentHashMap<>();
 
     /**
@@ -237,7 +247,8 @@ public class JobExecutionService implements DynamicMetricsProvider {
     }
 
     /**
-     * Cancels all ongoing executions using the given failure supplier.
+     * Cancels all ongoing executions. Cleanup for executions still initializing runs after initialization
+     * exits, without blocking member shutdown or reset.
      */
     @SuppressWarnings("rawtypes")
     public void cancelAllExecutions(String reason) {
@@ -249,7 +260,12 @@ public class JobExecutionService implements DynamicMetricsProvider {
 
         for (ExecutionContext exeCtx : contexts) {
             logger.fine("Completing %s locally. Reason: %s", exeCtx.jobNameAndExecutionId(), reason);
-            futures.add(terminateExecution0(exeCtx, null, new CancellationException()));
+            CompletableFuture<Void> termination = terminateExecution0(exeCtx, null, new CancellationException());
+            if (exeCtx.isInitializing()) {
+                logCleanupFailure(exeCtx, termination);
+            } else {
+                futures.add(termination);
+            }
         }
 
         CompletableFuture.allOf(futures.toArray(EMPTY_COMPLETABLE_FUTURE_ARRAY)).join();
@@ -259,22 +275,26 @@ public class JobExecutionService implements DynamicMetricsProvider {
      * Cancels executions that contain the leaving address as the coordinator or a
      * job participant
      */
-    @SuppressWarnings("rawtypes")
     void onMemberRemoved(Member member) {
         Address address = member.getAddress();
-        CompletableFuture[] terminationFutures =
-                executionContexts.values().stream()
-                                 // note that coordinator might not be a participant
-                                 // (in case it is a lite member)
-                                 .filter(exeCtx -> exeCtx.coordinator() != null
-                                         && (exeCtx.coordinator().equals(address) || exeCtx.hasParticipant(address)))
-                                 .map(exeCtx -> {
-                                     logger.fine("Completing %s locally. Reason: Member %s left the cluster",
-                                             exeCtx.jobNameAndExecutionId(), address);
-                                     return terminateExecution0(exeCtx, null, new MemberLeftException(member));
-                                 })
-                                 .toArray(CompletableFuture[]::new);
-        CompletableFuture.allOf(terminationFutures).join();
+        for (ExecutionContext execution : executionContexts.values()) {
+            // The coordinator might not be a participant, for example if it is a lite member.
+            if (execution.coordinator() != null
+                    && (execution.coordinator().equals(address) || execution.hasParticipant(address))) {
+                logger.fine("Completing %s locally. Reason: Member %s left the cluster",
+                        execution.jobNameAndExecutionId(), address);
+                // Initialization may still be in user code. Do not wait for cleanup on the membership executor.
+                logCleanupFailure(execution, terminateExecution0(execution, null, new MemberLeftException(member)));
+            }
+        }
+    }
+
+    private void logCleanupFailure(ExecutionContext execution, CompletableFuture<Void> termination) {
+        termination.whenComplete((ignored, error) -> {
+            if (error != null) {
+                logger.warning("Failed to clean up " + execution.jobNameAndExecutionId(), error);
+            }
+        });
     }
 
     public CompletableFuture<RawJobMetrics> runLightJob(
@@ -380,8 +400,6 @@ public class JobExecutionService implements DynamicMetricsProvider {
             int coordinatorMemberListVersion,
             Set<MemberInfo> participants
     ) {
-        ExecutionContext execCtx;
-        ExecutionContext oldContext;
         try {
             assertIsMaster(jobId, executionId, coordinator);
             verifyClusterInformation(jobId, executionId, coordinator, coordinatorMemberListVersion, participants);
@@ -389,20 +407,23 @@ public class JobExecutionService implements DynamicMetricsProvider {
 
             synchronized (mutex) {
                 addExecutionContextJobId(jobId, executionId, coordinator);
-                execCtx = new ExecutionContext(nodeEngine, jobId, executionId, false);
-                oldContext = executionContexts.put(executionId, execCtx);
+                try {
+                    ExecutionContext execCtx = new ExecutionContext(nodeEngine, jobId, executionId, false);
+                    if (executionContexts.putIfAbsent(executionId, execCtx) != null) {
+                        throw new IllegalStateException("Duplicate ExecutionContext for execution " + idToString(executionId));
+                    }
+                    return execCtx;
+                } catch (Throwable t) {
+                    executionContextJobIds.remove(jobId);
+                    throw t;
+                }
             }
         } catch (Throwable t) {
-            // The classloader was created in InitExecutionOperation#deserializePlan().
-            // If the InitExecutionOperation#doRun() fails before ExecutionContext is added
-            // to executionContexts, then classloader must be removed in order to not have leaks.
+            // Release the reference acquired in InitExecutionOperation#deserializePlan().
+            // Once the context is registered, completeExecution() releases the reference.
             jobClassloaderService.tryRemoveClassloadersForJob(jobId, EXECUTION);
             throw t;
         }
-        if (oldContext != null) {
-            throw new RuntimeException("Duplicate ExecutionContext for execution " + Util.idToString(executionId));
-        }
-        return execCtx;
     }
 
     private void assertIsMaster(long jobId, long executionId, Address coordinator) {
@@ -522,8 +543,7 @@ public class JobExecutionService implements DynamicMetricsProvider {
      * Completes and cleans up execution of the given job
      */
     public CompletableFuture<Void> completeExecution(@Nonnull ExecutionContext executionContext, Throwable error) {
-        ExecutionContext removed = executionContexts.remove(executionContext.executionId());
-        if (removed != null) {
+        if (executionContexts.remove(executionContext.executionId(), executionContext)) {
             if (error != null) {
                 failedJobs.put(executionContext.executionId(), System.nanoTime() + FAILED_EXECUTION_EXPIRY_NS);
             }
