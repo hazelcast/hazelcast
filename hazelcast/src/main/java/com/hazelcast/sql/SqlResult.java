@@ -43,10 +43,10 @@ import java.util.stream.StreamSupport;
  * }
  * </pre>
  *
- * <h4>Usage for update count</h4>
+ * <h4>Usage for DDL/DML queries</h4>
  *
  * <pre>
- *     long updated = hazelcastInstance.getSql().execute("UPDATE ...").updateCount();
+ *     hazelcastInstance.getSql().executeUpdate("UPDATE ...");
  * </pre>
  *
  * You don't need to call {@link #close()} in this case.
@@ -58,7 +58,7 @@ public interface SqlResult extends Iterable<SqlRow>, AutoCloseable {
      * #iterator()} method.
      */
     default boolean isRowSet() {
-        return updateCount() == -1;
+        throw new UnsupportedOperationException();
     }
 
     /**
@@ -104,16 +104,6 @@ public interface SqlResult extends Iterable<SqlRow>, AutoCloseable {
     default Stream<SqlRow> stream() {
         return StreamSupport.stream(spliterator(), false);
     }
-
-    /**
-     * Returns the number of rows updated by the statement or -1 if this result
-     * is a row set. In case the result doesn't contain rows but the update
-     * count isn't applicable or known, 0 is returned.
-     *
-     * @deprecated this method always returns {@code 0} for DML statements and should not be used.
-     */
-    @Deprecated(since = "5.6", forRemoval = true)
-    long updateCount();
 
     /**
      * Release the resources associated with the query result.

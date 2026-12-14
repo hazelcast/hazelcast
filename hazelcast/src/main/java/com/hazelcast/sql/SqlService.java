@@ -98,7 +98,6 @@ public interface SqlService {
      *
      * <p>
      * This method can be used for statements other than "SELECT" queries.
-     * The returned value is the {@link SqlResult#updateCount()} value.
      *
      * @param sql       SQL string
      * @param arguments query parameter values that will be passed to {@link SqlStatement#setParameters(List)}
@@ -111,15 +110,11 @@ public interface SqlService {
      * @see #execute(SqlStatement)
      * @see #execute(String, Object...)
      *
-     * @return The number of updated(/inserted/deleted) rows. Currently, always returns {@code 0}
-     * for DML statements as this method returns the result of the deprecated {@link SqlResult#updateCount}.
-     *
      * @since 5.3
      */
-    default long executeUpdate(@Nonnull String sql, Object... arguments) {
+    default void executeUpdate(@Nonnull String sql, Object... arguments) {
         try (SqlResult result = execute(sql, arguments)) {
             assert !result.isRowSet() : "Result should not contain rowSet when called from executeUpdate";
-            return result.updateCount();
         }
     }
 

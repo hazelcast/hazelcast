@@ -65,7 +65,6 @@ public class SqlClientResultTest extends SqlTestSupport {
         try (SqlResult result = execute("SELECT * FROM " + MAP_NAME)) {
             assertEquals(2, result.getRowMetadata().getColumnCount());
 
-            assertEquals(-1, result.updateCount());
             assertTrue(result.isRowSet());
 
             Iterator<SqlRow> iterator = result.iterator();
@@ -88,7 +87,6 @@ public class SqlClientResultTest extends SqlTestSupport {
         try (SqlResult result = execute("SELECT * FROM " + MAP_NAME)) {
             assertEquals(2, result.getRowMetadata().getColumnCount());
 
-            assertEquals(-1, result.updateCount());
             assertTrue(result.isRowSet());
 
             Iterator<SqlRow> iterator = result.iterator();

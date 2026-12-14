@@ -71,14 +71,15 @@ public class SqlExecuteMessageTask extends SqlAbstractMessageTask<SqlExecuteCode
     protected ClientMessage encodeResponse(Object response) {
         AbstractSqlResult result = (AbstractSqlResult) response;
 
-        if (result.updateCount() >= 0) {
+        if (!result.isRowSet()) {
             return SqlExecuteCodec.encodeResponse(
                     null,
                     null,
-                    result.updateCount(),
+                    -1,
                     null,
                     false,
-                    result.getPartitionArgumentIndex()
+                    result.getPartitionArgumentIndex(),
+                    result.isRowSet()
             );
         } else {
             InternalSqlService sqlService = nodeEngine.getSqlService();
@@ -96,7 +97,8 @@ public class SqlExecuteMessageTask extends SqlAbstractMessageTask<SqlExecuteCode
                     -1,
                     null,
                     result.isInfiniteRows(),
-                    result.getPartitionArgumentIndex()
+                    result.getPartitionArgumentIndex(),
+                    result.isRowSet()
             );
         }
     }
@@ -126,7 +128,8 @@ public class SqlExecuteMessageTask extends SqlAbstractMessageTask<SqlExecuteCode
                 -1,
                 error,
                 false,
-                -1
+                -1,
+                false
         );
     }
 

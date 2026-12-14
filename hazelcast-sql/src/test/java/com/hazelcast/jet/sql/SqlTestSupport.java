@@ -514,7 +514,7 @@ public abstract class SqlTestSupport extends SimpleTestInClusterSupport {
                 + ", '" + OPTION_VALUE_CLASS + "'='" + valueClass.getName() + "'\n"
                 + ")"
         )) {
-            assertThat(result.updateCount()).isEqualTo(0);
+            assertThat(result.isRowSet()).isFalse();
         }
     }
 
@@ -552,7 +552,7 @@ public abstract class SqlTestSupport extends SimpleTestInClusterSupport {
                 + ", '" + OPTION_VALUE_CLASS_VERSION + "'='" + valueVersion + '\''
                 + ")"
         )) {
-            assertThat(result.updateCount()).isEqualTo(0);
+            assertThat(result.isRowSet()).isFalse();
         }
     }
 
@@ -590,7 +590,7 @@ public abstract class SqlTestSupport extends SimpleTestInClusterSupport {
                 + ", '" + OPTION_VALUE_CLASS_VERSION + "'='" + valueVersion + '\''
                 + ")"
         )) {
-            assertThat(result.updateCount()).isEqualTo(0);
+            assertThat(result.isRowSet()).isFalse();
         }
     }
 
@@ -609,7 +609,7 @@ public abstract class SqlTestSupport extends SimpleTestInClusterSupport {
                 + ", '" + OPTION_VALUE_FORMAT + "'='" + valueFormat + "'\n"
                 + ")";
         try (SqlResult result = instance.getSql().execute(sql)) {
-            assertThat(result.updateCount()).isEqualTo(0);
+            assertThat(result.isRowSet()).isFalse();
         }
     }
 
@@ -665,7 +665,7 @@ public abstract class SqlTestSupport extends SimpleTestInClusterSupport {
         queryBuilder.append(")");
 
         try (SqlResult result = instance.getSql().execute(queryBuilder.toString())) {
-            assertThat(result.updateCount()).isEqualTo(0);
+            assertThat(result.isRowSet()).isFalse();
         }
     }
 

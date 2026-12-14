@@ -479,7 +479,7 @@ public class SqlPartitionPruningE2ETest extends SqlEndToEndTestSupport {
                                 + ", '" + OPTION_VALUE_CLASS + "'='" + String.class.getName() + '\''
                                 + ")"
                 )) {
-                    assertThat(result.updateCount()).isEqualTo(0);
+                    assertThat(result.isRowSet()).isFalse();
                 }
 
                 for (int c : constants) {
@@ -505,7 +505,7 @@ public class SqlPartitionPruningE2ETest extends SqlEndToEndTestSupport {
                                 + ", '" + OPTION_VALUE_COMPACT_TYPE_NAME + "'='" + "string" + '\''
                                 + ")"
                 )) {
-                    assertThat(result.updateCount()).isEqualTo(0);
+                    assertThat(result.isRowSet()).isFalse();
                 }
 
                 for (int c : constants) {

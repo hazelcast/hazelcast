@@ -213,7 +213,7 @@ public class SqlPortableCompoundKeysTest extends SqlTestSupport {
                         + ", '" + OPTION_VALUE_CLASS + "'='" + String.class.getName() + '\''
                         + ")"
         )) {
-            assertThat(result.updateCount()).isEqualTo(0);
+            assertThat(result.isRowSet()).isFalse();
         }
 
         // Ensure there is no query runtime errors.

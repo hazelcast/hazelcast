@@ -71,11 +71,11 @@ public final class UpdateSqlResultImpl extends AbstractSqlResult {
     }
 
     @Override
-    public long updateCount() {
-        return updateCount;
+    public void close(@Nullable QueryException error) {
     }
 
     @Override
-    public void close(@Nullable QueryException error) {
+    public boolean isRowSet() {
+        return false;
     }
 }

@@ -44,19 +44,19 @@ public class SqlDeleteTest extends SqlTestSupport {
         createMapping("test_map", int.class, int.class);
         put(1);
 
-        checkUpdateCount("delete from test_map where __key = 1", 0);
+        checkNoRowSet("delete from test_map where __key = 1");
         assertMapDoesNotContainKey(1);
 
         put(1);
-        checkUpdateCount("delete from test_map where 1 = __key", 0);
+        checkNoRowSet("delete from test_map where 1 = __key");
         assertMapDoesNotContainKey(1);
 
         put(1);
-        checkUpdateCount("delete from test_map where 2 = __key", 0);
+        checkNoRowSet("delete from test_map where 2 = __key");
         assertMapContainsKey(1);
 
         put(1, 1);
-        checkUpdateCount("delete from test_map where __key = this", 0);
+        checkNoRowSet("delete from test_map where __key = this");
         assertMapDoesNotContainKey(1);
     }
 
@@ -65,11 +65,11 @@ public class SqlDeleteTest extends SqlTestSupport {
         createMapping("test_map", int.class, int.class);
         put(2);
 
-        checkUpdateCount("delete from test_map where __key = 1 + 1 ", 0);
+        checkNoRowSet("delete from test_map where __key = 1 + 1 ");
         assertMapDoesNotContainKey(2);
 
         put(1, 1);
-        checkUpdateCount("delete from test_map where __key = this + 0", 0);
+        checkNoRowSet("delete from test_map where __key = this + 0");
         assertMapDoesNotContainKey(1);
     }
 
@@ -78,16 +78,16 @@ public class SqlDeleteTest extends SqlTestSupport {
         createMapping("test_map", int.class, int.class);
         put(1, 1);
 
-        checkUpdateCount("delete from test_map where this = 1", 0);
+        checkNoRowSet("delete from test_map where this = 1");
         assertMapDoesNotContainKey(1);
 
         put(1, 1);
-        checkUpdateCount("delete from test_map where 1 = this", 0);
+        checkNoRowSet("delete from test_map where 1 = this");
         assertMapDoesNotContainKey(1);
 
         createMapping("test_map", int.class, Person.class);
         put(1, new Person("name", 18));
-        checkUpdateCount("delete from test_map where name = 'name' and age = 18", 0);
+        checkNoRowSet("delete from test_map where name = 'name' and age = 18");
         assertMapDoesNotContainKey(1);
     }
 
@@ -96,11 +96,11 @@ public class SqlDeleteTest extends SqlTestSupport {
         createMapping("test_map", int.class, Person.class);
         put(1, new Person("name1", 18));
 
-        checkUpdateCount("delete from test_map where __key = 1 and age = 18", 0);
+        checkNoRowSet("delete from test_map where __key = 1 and age = 18");
         assertMapDoesNotContainKey(1);
 
         put(1, new Person("name1", 18));
-        checkUpdateCount("delete from test_map where __key = 1 and age = 50", 0);
+        checkNoRowSet("delete from test_map where __key = 1 and age = 50");
         assertMapContainsKey(1);
     }
 
@@ -110,7 +110,7 @@ public class SqlDeleteTest extends SqlTestSupport {
         put(1);
         put(2);
 
-        checkUpdateCount("delete from test_map where __key = 1 or __key = 2", 0);
+        checkNoRowSet("delete from test_map where __key = 1 or __key = 2");
         assertMapDoesNotContainKey(1);
         assertMapDoesNotContainKey(2);
     }
@@ -120,7 +120,7 @@ public class SqlDeleteTest extends SqlTestSupport {
         createMapping("test_map", int.class, int.class);
         put(10);
 
-        checkUpdateCount("delete from test_map where __key > 1", 0);
+        checkNoRowSet("delete from test_map where __key > 1");
         assertMapDoesNotContainKey(10);
     }
 
@@ -129,7 +129,7 @@ public class SqlDeleteTest extends SqlTestSupport {
         createMapping("test_map", int.class, int.class);
         put(1);
 
-        checkUpdateCount("delete from test_map where __key = 1 and __key = 2", 0);
+        checkNoRowSet("delete from test_map where __key = 1 and __key = 2");
         assertMapContainsKey(1);
     }
 
@@ -138,14 +138,14 @@ public class SqlDeleteTest extends SqlTestSupport {
         createMapping("test_map", int.class, int.class);
         put(1);
 
-        checkUpdateCount("delete from test_map where 1 = 2", 0);
+        checkNoRowSet("delete from test_map where 1 = 2");
         assertMapContainsKey(1);
     }
 
     @Test
     public void explicitMapping() {
         String name = randomName();
-        execute(
+        executeUpdate(
                 "create mapping " + name + " (\n"
                         + "__key INT,\n"
                         + "this INT\n"
@@ -158,12 +158,12 @@ public class SqlDeleteTest extends SqlTestSupport {
         );
         instance().getMap(name).put(1, 1);
         assertMapContainsKey(name, 1);
-        execute("delete from " + name + " where __key = 1");
+        executeUpdate("delete from " + name + " where __key = 1");
         assertMapDoesNotContainKey(name, 1);
 
         instance().getMap(name).put(1, 1);
         assertMapContainsKey(name, 1);
-        execute("delete from " + name + " where this = 1");
+        executeUpdate("delete from " + name + " where this = 1");
         assertMapDoesNotContainKey(name, 1);
     }
 
@@ -175,7 +175,7 @@ public class SqlDeleteTest extends SqlTestSupport {
         map.put(2, 2);
         map.put(3, 3);
 
-        execute("delete from test_map where __key = ?", 2);
+        executeUpdate("delete from test_map where __key = ?", 2);
         assertMapContainsKey(1);
         assertMapDoesNotContainKey(2);
         assertMapContainsKey(3);
@@ -187,22 +187,28 @@ public class SqlDeleteTest extends SqlTestSupport {
         Map<PersonId, Integer> map = instance().getMap("test_map");
         map.put(new PersonId(1), 1);
 
-        instance().getSql().execute("DELETE FROM test_map WHERE __key = ?", new PersonId(1));
+        instance().getSql().executeUpdate("DELETE FROM test_map WHERE __key = ?", new PersonId(1));
         assertThat(map).isEmpty();
     }
 
     @Test
     public void when_deleteFromUnknownMapping_then_throws() {
-        assertThatThrownBy(() -> execute("delete from test_map where __key = 1"))
+        assertThatThrownBy(() -> executeUpdate("delete from test_map where __key = 1"))
                 .hasMessageContaining("Object 'test_map' not found");
+    }
+
+    private void executeUpdate(String sql, Object... arguments) {
+        instance().getSql().executeUpdate(sql, arguments);
     }
 
     private SqlResult execute(String sql, Object... arguments) {
         return instance().getSql().execute(sql, arguments);
     }
 
-    private void checkUpdateCount(String sql, int expected) {
-        assertThat(execute(sql).updateCount()).isEqualTo(expected);
+    private void checkNoRowSet(String sql) {
+        try (SqlResult result = execute(sql)) {
+            assertThat(result.isRowSet()).isFalse();
+        }
     }
 
     private void put(Object key, Object value) {

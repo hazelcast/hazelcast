@@ -101,8 +101,8 @@ class SqlResultImpl extends AbstractSqlResult {
     }
 
     @Override
-    public long updateCount() {
-        return -1;
+    public boolean isRowSet() {
+        return true;
     }
 
     @Override
