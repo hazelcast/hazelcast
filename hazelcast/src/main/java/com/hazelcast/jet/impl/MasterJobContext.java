@@ -793,9 +793,9 @@ public class MasterJobContext {
                                 .initCause(notFoundException))
                         // The cancellation can also happen if some participant left and
                         // the target cancelled the execution locally in JobExecutionService.onMemberRemoved().
-                        // We keep this (and possibly other) exceptions as they are
-                        // and let the execution complete with failure.
-                        .orElse(notFoundException);
+                        // Treat this as a topology change so normal restart/suspend policy applies.
+                        .orElseGet(() -> new TopologyChangedException(
+                                "Execution was cancelled locally before StartExecutionOperation", notFoundException));
 
             }
             finalizeExecution(error);

@@ -34,6 +34,7 @@ import org.apache.pulsar.client.api.Reader;
 import org.apache.pulsar.client.api.Schema;
 import org.apache.pulsar.client.api.SubscriptionInitialPosition;
 import org.apache.pulsar.client.api.SubscriptionType;
+import org.apache.pulsar.common.policies.data.RetentionPolicies;
 import org.junit.jupiter.api.TestInfo;
 import org.junit.jupiter.params.AfterParameterizedClassInvocation;
 import org.junit.jupiter.params.BeforeParameterizedClassInvocation;
@@ -59,6 +60,7 @@ import java.util.stream.Stream;
 
 import static com.hazelcast.internal.nio.IOUtil.closeResource;
 import static com.hazelcast.internal.util.ExceptionUtil.sneakyThrow;
+import static com.hazelcast.test.DockerTestUtil.assumeDockerEnabled;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 @ParameterizedClass(allowZeroInvocations = true)
@@ -80,16 +82,19 @@ public abstract class PulsarTestSupport extends JetTestSupport {
 
     @BeforeParameterizedClassInvocation
     static void startContainer(DockerImageName dockerImageName) throws PulsarClientException, PulsarAdminException {
+        assumeDockerEnabled();
         pulsarContainer = new PulsarContainer(dockerImageName)
                               .withNetwork(NETWORK)
                               .withTransactions()
                               .withNetworkAliases(BROKER_HOST)
-                              .withEnv("transactionBufferClientOperationTimeoutInMills", "9")
                               .withEnv("PULSAR_LOG_LEVEL", "ERROR")
+                              .withEnv("PULSAR_PREFIX_managedLedgerAddEntryHandoverMaxBatchItems", "0")
                               .withLogConsumer(new ILoggerLogConsumer(LOGGER));
         pulsarContainer.start();
         try (var admin = PulsarAdmin.builder().serviceHttpUrl(pulsarContainer.getHttpServiceUrl()).build()) {
             admin.namespaces().setDeduplicationStatus("public/default", true);
+            // Readers do not retain history for source replay, delayed result reads or transaction recovery.
+            admin.namespaces().setRetention("public/default", new RetentionPolicies(-1, -1));
         }
     }
 
@@ -100,7 +105,9 @@ public abstract class PulsarTestSupport extends JetTestSupport {
 
         closeResource(client);
         client = null;
-        pulsarContainer.close();
+        if (pulsarContainer != null) {
+            pulsarContainer.close();
+        }
     }
 
     protected static String getServiceUrl() {

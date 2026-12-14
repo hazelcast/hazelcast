@@ -139,7 +139,7 @@ public class SqlMappingTest extends SqlTestSupport {
         SqlResult queryResult = sqlService.execute("SELECT __key, this FROM public." + name);
 
         // then
-        assertThat(queryResult.updateCount()).isEqualTo(-1);
+        assertThat(queryResult.isRowSet()).isTrue();
         assertThat(queryResult.iterator()).isExhausted();
     }
 
@@ -151,10 +151,9 @@ public class SqlMappingTest extends SqlTestSupport {
         createMapping(name, Integer.class, Person.class);
 
         // when
-        SqlResult dropResult = sqlService.execute("DROP MAPPING " + name);
+        sqlService.executeUpdate("DROP MAPPING " + name);
 
         // then
-        assertThat(dropResult.updateCount()).isEqualTo(0);
         assertThatThrownBy(() -> sqlService.execute("SELECT * FROM public." + name))
                 .isInstanceOf(HazelcastSqlException.class)
                 .hasMessageContaining("Object '" + name + "' not found within 'hazelcast.public'");

@@ -62,5 +62,9 @@ public interface QueryCacheRecordStore {
 
     int size();
 
+    long getLastUpdateTime();
+
+    long getHeapCost();
+
     Object toQueryCacheKey(Object key);
 }

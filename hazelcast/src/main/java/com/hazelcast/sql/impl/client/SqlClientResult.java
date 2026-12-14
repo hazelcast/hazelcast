@@ -96,7 +96,7 @@ public class SqlClientResult implements SqlResult {
     public void onExecuteResponse(
         SqlRowMetadata rowMetadata,
         SqlPage rowPage,
-        long updateCount,
+        boolean isRowSet,
         Boolean isInfiniteRows
     ) {
         synchronized (mux) {
@@ -110,9 +110,9 @@ public class SqlClientResult implements SqlResult {
                 ClientIterator iterator = new ClientIterator(rowMetadata);
                 iterator.onNextPage(rowPage);
 
-                state = new State(iterator, -1, null);
+                state = new State(iterator, isRowSet, null);
             } else {
-                state = new State(null, updateCount, null);
+                state = new State(null, isRowSet, null);
 
                 markClosed();
             }
@@ -140,9 +140,9 @@ public class SqlClientResult implements SqlResult {
             if (result.getRowMetadata() != null) {
                 ClientIterator iterator = state == null ? new ClientIterator(result.getRowMetadata()) : state.iterator;
                 iterator.onNextPage(result.getRowPage());
-                state = new State(iterator, -1, null);
+                state = new State(iterator, result.isRowSet(), null);
             } else {
-                state = new State(null, result.getUpdateCount(), null);
+                state = new State(null, result.isRowSet(), null);
                 markClosed();
             }
             mux.notifyAll();
@@ -158,7 +158,7 @@ public class SqlClientResult implements SqlResult {
                 return;
             }
 
-            state = new State(null, -1, error);
+            state = new State(null, false, error);
 
             mux.notifyAll();
         }
@@ -199,10 +199,10 @@ public class SqlClientResult implements SqlResult {
     }
 
     @Override
-    public long updateCount() {
+    public boolean isRowSet() {
         State state = awaitState();
 
-        return state.updateCount;
+        return state.isRowSet;
     }
 
     @Override
@@ -338,7 +338,7 @@ public class SqlClientResult implements SqlResult {
                     QueryException error =
                             QueryException.error("Interrupted while waiting for the response from the server.", e);
 
-                    return new State(null, -1, error);
+                    return new State(null, false, error);
                 }
             }
 
@@ -353,12 +353,12 @@ public class SqlClientResult implements SqlResult {
     private static final class State {
 
         private final ClientIterator iterator;
-        private final long updateCount;
+        private final boolean isRowSet;
         private final RuntimeException error;
 
-        private State(ClientIterator iterator, long updateCount, RuntimeException error) {
+        private State(ClientIterator iterator, boolean isRowSet, RuntimeException error) {
             this.iterator = iterator;
-            this.updateCount = updateCount;
+            this.isRowSet = isRowSet;
             this.error = error;
         }
     }

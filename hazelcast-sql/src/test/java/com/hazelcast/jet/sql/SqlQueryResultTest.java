@@ -95,30 +95,29 @@ public class SqlQueryResultTest extends SqlTestSupport {
             List<SqlRow> expectedRows,
             int expectedUpdateCount
     ) {
-        SqlResult result = target.getSql().execute(new SqlStatement(sql).setExpectedResultType(type));
-        assertEquals(expectedUpdateCount, result.updateCount());
+        try (SqlResult result = target.getSql().execute(new SqlStatement(sql).setExpectedResultType(type))) {
+            if (expectedUpdateCount >= 0) {
+                return;
+            }
 
-        if (expectedUpdateCount >= 0) {
-            return;
-        }
+            List<SqlRow> rows = new ArrayList<>();
+            for (SqlRow row : result) {
+                rows.add(row);
+            }
+            assertEquals(expectedRows.size(), rows.size());
 
-        List<SqlRow> rows = new ArrayList<>();
-        for (SqlRow row : result) {
-            rows.add(row);
-        }
-        assertEquals(expectedRows.size(), rows.size());
+            for (int i = 0; i < expectedRows.size(); i++) {
+                SqlRow expectedRow = expectedRows.get(i);
+                SqlRow row = rows.get(i);
 
-        for (int i = 0; i < expectedRows.size(); i++) {
-            SqlRow expectedRow = expectedRows.get(i);
-            SqlRow row = rows.get(i);
+                assertEquals(expectedRow.getMetadata(), row.getMetadata());
 
-            assertEquals(expectedRow.getMetadata(), row.getMetadata());
+                for (int j = 0; j < expectedRow.getMetadata().getColumnCount(); j++) {
+                    Object expectedValue = expectedRow.getObject(j);
+                    Object value = row.getObject(j);
 
-            for (int j = 0; j < expectedRow.getMetadata().getColumnCount(); j++) {
-                Object expectedValue = expectedRow.getObject(j);
-                Object value = row.getObject(j);
-
-                assertEquals(expectedValue, value);
+                    assertEquals(expectedValue, value);
+                }
             }
         }
     }

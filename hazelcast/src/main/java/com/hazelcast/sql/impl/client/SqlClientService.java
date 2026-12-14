@@ -284,7 +284,7 @@ public class SqlClientService implements SqlService {
             return new SqlResubmissionResult(sqlError);
         } else {
             SqlRowMetadata rowMetadata = response.rowMetadata != null ? new SqlRowMetadata(response.rowMetadata) : null;
-            return new SqlResubmissionResult(connection, rowMetadata, response.rowPage, response.updateCount);
+            return new SqlResubmissionResult(connection, rowMetadata, response.rowPage, response.isRowSet);
         }
     }
 
@@ -325,7 +325,7 @@ public class SqlClientService implements SqlService {
             res.onExecuteResponse(
                     response.rowMetadata != null ? new SqlRowMetadata(response.rowMetadata) : null,
                     response.rowPage,
-                    response.updateCount,
+                    response.isRowSet,
                     response.isIsInfiniteRowsExists ? response.isInfiniteRows : null
             );
         }

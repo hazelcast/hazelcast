@@ -115,7 +115,7 @@ public class PlanExecutorTest extends SimpleTestInClusterSupport {
         SqlResult result = planExecutor.execute(plan, null);
 
         // then
-        assertThat(result.updateCount()).isEqualTo(0);
+        assertThat(result.isRowSet()).isFalse();
         verify(catalog).createMapping(mapping, replace, ifNotExists, null);
     }
 
@@ -133,7 +133,7 @@ public class PlanExecutorTest extends SimpleTestInClusterSupport {
         SqlResult result = planExecutor.execute(plan);
 
         // then
-        assertThat(result.updateCount()).isEqualTo(0);
+        assertThat(result.isRowSet()).isFalse();
         verify(catalog).removeMapping(name, ifExists);
     }
 
@@ -160,11 +160,11 @@ public class PlanExecutorTest extends SimpleTestInClusterSupport {
                 .willReturn(job);
 
         // when
-        SqlResult result = planExecutor.execute(plan, queryId, emptyList(), 0L, INSTANCE);
-
-        // then
-        assertThat(result.updateCount()).isEqualTo(0);
-        verify(job).join();
+        try (SqlResult result = planExecutor.execute(plan, queryId, emptyList(), 0L, INSTANCE)) {
+            // then
+            assertThat(result.isRowSet()).isFalse();
+            verify(job).join();
+        }
     }
 
     private static PlanKey planKey() {

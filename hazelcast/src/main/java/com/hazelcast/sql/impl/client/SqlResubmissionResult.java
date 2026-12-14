@@ -24,21 +24,21 @@ class SqlResubmissionResult {
     private final SqlError sqlError;
     private final SqlRowMetadata rowMetadata;
     private final SqlPage rowPage;
-    private final long updateCount;
+    private final boolean isRowSet;
 
     SqlResubmissionResult(SqlError sqlError) {
         this.sqlError = sqlError;
         this.connection = null;
         this.rowMetadata = null;
         this.rowPage = null;
-        this.updateCount = 0;
+        this.isRowSet = false;
     }
 
-    SqlResubmissionResult(ClientConnection connection, SqlRowMetadata rowMetadata, SqlPage rowPage, long updateCount) {
+    SqlResubmissionResult(ClientConnection connection, SqlRowMetadata rowMetadata, SqlPage rowPage, boolean isRowSet) {
         this.connection = connection;
         this.rowMetadata = rowMetadata;
         this.rowPage = rowPage;
-        this.updateCount = updateCount;
+        this.isRowSet = isRowSet;
         this.sqlError = null;
     }
 
@@ -58,7 +58,7 @@ class SqlResubmissionResult {
         return rowPage;
     }
 
-    long getUpdateCount() {
-        return updateCount;
+    boolean isRowSet() {
+        return isRowSet;
     }
 }

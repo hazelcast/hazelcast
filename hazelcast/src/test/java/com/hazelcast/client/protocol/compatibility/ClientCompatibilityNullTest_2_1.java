@@ -6524,6 +6524,7 @@ public class ClientCompatibilityNullTest_2_1 {
         assertTrue(isEqual(aBoolean, parameters.rowPageLast));
         assertTrue(isEqual(aLong, parameters.updateCount));
         assertTrue(isEqual(null, parameters.error));
+        assertFalse(parameters.isIsRowSetExists);
     }
 
     @Test

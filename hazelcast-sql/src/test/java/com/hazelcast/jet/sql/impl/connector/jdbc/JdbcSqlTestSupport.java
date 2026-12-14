@@ -248,7 +248,7 @@ public abstract class JdbcSqlTestSupport extends SqlTestSupport {
         try (SqlResult result = instance().getSql().execute("CREATE OR REPLACE MAPPING " + name +
                                                             " DATA CONNECTION " + quoteName(dataConnection) + "\n"
         )) {
-            assertThat(result.updateCount()).isZero();
+            assertThat(result.isRowSet()).isFalse();
         }
     }
 

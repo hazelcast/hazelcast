@@ -70,13 +70,13 @@ public class NodeQueryCacheEventService implements QueryCacheEventService<EventD
 
     // TODO not used order key
     @Override
-    public void publish(String mapName, String cacheId, EventData eventData,
+    public boolean publish(String mapName, String cacheId, EventData eventData,
                         int orderKey, Extractors extractors) {
         checkHasText(mapName, "mapName");
         checkHasText(cacheId, "cacheId");
         checkNotNull(eventData, "eventData cannot be null");
 
-        publishLocalEvent(cacheId, eventData, extractors);
+        return publishLocalEvent(cacheId, eventData, extractors);
     }
 
     @Override
@@ -152,12 +152,9 @@ public class NodeQueryCacheEventService implements QueryCacheEventService<EventD
     }
 
     // TODO needs refactoring.
-    private void publishLocalEvent(String cacheId, Object eventData, Extractors extractors) {
+    private boolean publishLocalEvent(String cacheId, Object eventData, Extractors extractors) {
         Collection<EventRegistration> eventRegistrations = getRegistrations(cacheId);
-        if (eventRegistrations.isEmpty()) {
-            return;
-        }
-
+        boolean published = false;
         for (EventRegistration eventRegistration : eventRegistrations) {
             Registration registration = (Registration) eventRegistration;
             Object listener = registration.getListener();
@@ -184,7 +181,9 @@ public class NodeQueryCacheEventService implements QueryCacheEventService<EventD
             }
 
             publishEventInternal(registration, eventDataToPublish, orderKey);
+            published = true;
         }
+        return published;
     }
 
     private boolean canPassFilter(LocalEntryEventData localEntryEventData,

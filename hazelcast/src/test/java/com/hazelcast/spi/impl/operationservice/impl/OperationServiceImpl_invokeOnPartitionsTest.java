@@ -63,6 +63,11 @@ import static org.junit.Assert.assertEquals;
 @Category({QuickTest.class, ParallelJVMTest.class})
 public class OperationServiceImpl_invokeOnPartitionsTest extends HazelcastTestSupport {
 
+    private static final int UNREADABLE_RESULT_FACTORY_ID = 456;
+    private static final int UNREADABLE_RESULT_OPERATION_FACTORY_CLASS_ID = 1;
+    private static final int UNREADABLE_RESULT_CLASS_ID = 2;
+    private static volatile boolean unreadableResultThrowsError;
+
     @Test
     public void test_onAllPartitions() throws Exception {
         Config config = new Config().setProperty(PARTITION_COUNT.getName(), "100");
@@ -275,6 +280,29 @@ public class OperationServiceImpl_invokeOnPartitionsTest extends HazelcastTestSu
     }
 
     @Test
+    public void testUnreadableResultFromRemoteMember_completesFutureExceptionally() {
+        Config config = new Config().setProperty(PARTITION_COUNT.getName(), "10");
+        config.getSerializationConfig()
+                .addDataSerializableFactory(UNREADABLE_RESULT_FACTORY_ID, new UnreadableResultSerializationFactory());
+        TestHazelcastInstanceFactory hzFactory = createHazelcastInstanceFactory(2);
+        HazelcastInstance hz1 = hzFactory.newHazelcastInstance(config);
+        HazelcastInstance hz2 = hzFactory.newHazelcastInstance(config);
+        warmUpPartitions(hz1, hz2);
+        OperationServiceImpl opService = getOperationService(hz1);
+
+        for (boolean throwsError : new boolean[]{false, true}) {
+            unreadableResultThrowsError = throwsError;
+
+            CompletableFuture<Map<Integer, Object>> future =
+                    opService.invokeOnAllPartitionsAsync(null, new UnreadableResultOperationFactory());
+
+            assertThatThrownBy(() -> future.get(ASSERT_TRUE_EVENTUALLY_TIMEOUT, SECONDS))
+                    .isInstanceOf(ExecutionException.class)
+                    .hasRootCauseMessage("Cannot read partition result");
+        }
+    }
+
+    @Test
     public void testFailureInFactoryOnPartitionThread_partitionsAreRetried() throws Exception {
         HazelcastInstance hz = createHazelcastInstance(tenPartitionsOnTwoThreads());
         OperationServiceImpl opService = getOperationService(hz);
@@ -371,6 +399,66 @@ public class OperationServiceImpl_invokeOnPartitionsTest extends HazelcastTestSu
         @Override
         public void run() {
             throw new ExpectedRuntimeException();
+        }
+    }
+
+    private static class UnreadableResultOperationFactory extends AbstractOperationFactory {
+        @Override
+        public Operation createOperation() {
+            return new UnreadableResultOperation();
+        }
+
+        @Override
+        public int getFactoryId() {
+            return UNREADABLE_RESULT_FACTORY_ID;
+        }
+
+        @Override
+        public int getClassId() {
+            return UNREADABLE_RESULT_OPERATION_FACTORY_CLASS_ID;
+        }
+    }
+
+    private static class UnreadableResultOperation extends Operation {
+        @Override
+        public void run() {
+        }
+
+        @Override
+        public Object getResponse() {
+            return new UnreadableResult();
+        }
+    }
+
+    // writes normally, so only the member reading the response fails
+    private static class UnreadableResult implements IdentifiedDataSerializable {
+        @Override
+        public void writeData(ObjectDataOutput out) {
+        }
+
+        @Override
+        public void readData(ObjectDataInput in) throws IOException {
+            if (unreadableResultThrowsError) {
+                throw new NoClassDefFoundError("Cannot read partition result");
+            }
+            throw new IOException("Cannot read partition result");
+        }
+
+        @Override
+        public int getFactoryId() {
+            return UNREADABLE_RESULT_FACTORY_ID;
+        }
+
+        @Override
+        public int getClassId() {
+            return UNREADABLE_RESULT_CLASS_ID;
+        }
+    }
+
+    private static class UnreadableResultSerializationFactory implements DataSerializableFactory {
+        @Override
+        public IdentifiedDataSerializable create(int typeId) {
+            return typeId == UNREADABLE_RESULT_CLASS_ID ? new UnreadableResult() : new UnreadableResultOperationFactory();
         }
     }
 

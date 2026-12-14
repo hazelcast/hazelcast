@@ -6524,6 +6524,7 @@ public class ClientCompatibilityTest_2_1 {
         assertTrue(isEqual(aBoolean, parameters.rowPageLast));
         assertTrue(isEqual(aLong, parameters.updateCount));
         assertTrue(isEqual(anSqlError, parameters.error));
+        assertFalse(parameters.isIsRowSetExists);
     }
 
     @Test

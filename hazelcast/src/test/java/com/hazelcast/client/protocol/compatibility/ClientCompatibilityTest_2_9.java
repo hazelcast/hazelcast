@@ -6954,6 +6954,7 @@ public class ClientCompatibilityTest_2_9 {
         assertTrue(isEqual(aBoolean, parameters.rowPageLast));
         assertTrue(isEqual(aLong, parameters.updateCount));
         assertTrue(isEqual(anSqlError, parameters.error));
+        assertFalse(parameters.isIsRowSetExists);
     }
 
     @Test
@@ -7008,6 +7009,7 @@ public class ClientCompatibilityTest_2_9 {
         assertTrue(isEqual(aBoolean, parameters.isInfiniteRows));
         assertTrue(parameters.isPartitionArgumentIndexExists);
         assertTrue(isEqual(anInt, parameters.partitionArgumentIndex));
+        assertFalse(parameters.isIsRowSetExists);
     }
 
     @Test

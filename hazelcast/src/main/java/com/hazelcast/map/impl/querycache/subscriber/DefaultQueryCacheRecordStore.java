@@ -239,6 +239,16 @@ class DefaultQueryCacheRecordStore implements QueryCacheRecordStore {
     }
 
     @Override
+    public long getLastUpdateTime() {
+        return cache.getLastUpdateTime();
+    }
+
+    @Override
+    public long getHeapCost() {
+        return cache.getHeapCost();
+    }
+
+    @Override
     public int size() {
         return cache.size();
     }
