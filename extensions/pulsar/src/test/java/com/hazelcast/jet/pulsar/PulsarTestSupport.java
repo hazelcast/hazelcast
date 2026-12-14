@@ -16,20 +16,25 @@
 
 package com.hazelcast.jet.pulsar;
 
-import com.hazelcast.function.FunctionEx;
+import com.hazelcast.function.SupplierEx;
 import com.hazelcast.jet.TestedVersions;
 import com.hazelcast.jet.core.JetTestSupport;
-import com.hazelcast.jet.pipeline.Sink;
-import com.hazelcast.jet.pipeline.StreamSource;
+import com.hazelcast.logging.ILogger;
+import com.hazelcast.logging.Logger;
+import com.hazelcast.test.ILoggerLogConsumer;
+import org.apache.pulsar.client.admin.PulsarAdmin;
+import org.apache.pulsar.client.admin.PulsarAdminException;
 import org.apache.pulsar.client.api.Consumer;
 import org.apache.pulsar.client.api.Message;
 import org.apache.pulsar.client.api.MessageId;
+import org.apache.pulsar.client.api.Producer;
 import org.apache.pulsar.client.api.PulsarClient;
 import org.apache.pulsar.client.api.PulsarClientException;
-import org.apache.pulsar.client.api.Producer;
+import org.apache.pulsar.client.api.Reader;
 import org.apache.pulsar.client.api.Schema;
 import org.apache.pulsar.client.api.SubscriptionInitialPosition;
 import org.apache.pulsar.client.api.SubscriptionType;
+import org.junit.jupiter.api.TestInfo;
 import org.junit.jupiter.params.AfterParameterizedClassInvocation;
 import org.junit.jupiter.params.BeforeParameterizedClassInvocation;
 import org.junit.jupiter.params.Parameter;
@@ -40,23 +45,31 @@ import org.testcontainers.containers.Network;
 import org.testcontainers.containers.PulsarContainer;
 import org.testcontainers.utility.DockerImageName;
 
+import javax.annotation.Nonnull;
+import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.Lock;
 import java.util.stream.Stream;
 
 import static com.hazelcast.internal.nio.IOUtil.closeResource;
+import static com.hazelcast.internal.util.ExceptionUtil.sneakyThrow;
+import static com.hazelcast.test.DockerTestUtil.assumeDockerEnabled;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
-@ParameterizedClass
+@ParameterizedClass(allowZeroInvocations = true)
 @MethodSource("pulsarVersions")
 public abstract class PulsarTestSupport extends JetTestSupport {
+    private static final ILogger LOGGER = Logger.getLogger(PulsarTestSupport.class.getName());
     public static PulsarContainer pulsarContainer;
+    static final int NUM_PARTITIONS = 12;
     protected static final String BROKER_HOST = "pulsar-broker";
-    protected static Network network = Network.newNetwork();
+    protected static final Network NETWORK = Network.newNetwork();
 
     private static final Map<String, Producer<byte[]>> producerMap = new HashMap<>();
     private static final Map<String, Consumer<Double>> consumerMap = new HashMap<>();
@@ -67,11 +80,19 @@ public abstract class PulsarTestSupport extends JetTestSupport {
     static DockerImageName imageName;
 
     @BeforeParameterizedClassInvocation
-    static void startContainer(DockerImageName dockerImageName) {
+    static void startContainer(DockerImageName dockerImageName) throws PulsarClientException, PulsarAdminException {
+        assumeDockerEnabled();
         pulsarContainer = new PulsarContainer(dockerImageName)
-                              .withNetwork(network)
-                              .withNetworkAliases(BROKER_HOST);
+                              .withNetwork(NETWORK)
+                              .withTransactions()
+                              .withNetworkAliases(BROKER_HOST)
+                              .withEnv("transactionBufferClientOperationTimeoutInMills", "9")
+                              .withEnv("PULSAR_LOG_LEVEL", "ERROR")
+                              .withLogConsumer(new ILoggerLogConsumer(LOGGER));
         pulsarContainer.start();
+        try (var admin = PulsarAdmin.builder().serviceHttpUrl(pulsarContainer.getHttpServiceUrl()).build()) {
+            admin.namespaces().setDeduplicationStatus("public/default", true);
+        }
     }
 
     @AfterParameterizedClassInvocation
@@ -81,7 +102,9 @@ public abstract class PulsarTestSupport extends JetTestSupport {
 
         closeResource(client);
         client = null;
-        pulsarContainer.close();
+        if (pulsarContainer != null) {
+            pulsarContainer.close();
+        }
     }
 
     protected static String getServiceUrl() {
@@ -97,36 +120,49 @@ public abstract class PulsarTestSupport extends JetTestSupport {
         return client;
     }
 
-    private static Producer<byte[]> getProducer(String topicName) throws PulsarClientException {
+    protected static @Nonnull SupplierEx<PulsarClient> getConnectionSupplier() {
+        return () -> PulsarClient.builder().serviceUrl(getServiceUrl()).enableTransaction(true).build();
+    }
+
+    protected static Producer<byte[]> getProducer(String topicName) {
         // If there exists a producer with same name returns it.
-        if (!producerMap.containsKey(topicName)) {
-            Producer<byte[]> newProducer = getClient()
-                    .newProducer()
-                    .topic(topicName)
-                    .batchingMaxPublishDelay(10, TimeUnit.MILLISECONDS)
-                    .sendTimeout(10, TimeUnit.SECONDS)
-                    .blockIfQueueFull(true)
-                    .create();
-            producerMap.put(topicName, newProducer);
-            return newProducer;
-        } else {
-            return producerMap.get(topicName);
+        try {
+            if (!producerMap.containsKey(topicName)) {
+                Producer<byte[]> newProducer = getClient()
+                                                   .newProducer()
+                                                   .topic(topicName)
+                                                   .batchingMaxPublishDelay(10, TimeUnit.MILLISECONDS)
+                                                   .sendTimeout(10, TimeUnit.SECONDS)
+                                                   .blockIfQueueFull(true)
+                                                   .autoUpdatePartitions(true)
+                                                   .autoUpdatePartitionsInterval(1, TimeUnit.SECONDS)
+                                                   .create();
+                producerMap.put(topicName, newProducer);
+                return newProducer;
+            } else {
+                return producerMap.get(topicName);
+            }
+        } catch (PulsarClientException e) {
+            throw sneakyThrow(e);
         }
     }
 
     protected static void produceMessages(String message, String topicName, int count) {
-        for (int i = 0; i < count; i++) {
-            try {
-                produceMessage(message + "-" + i, topicName);
-            } catch (PulsarClientException e) {
-                e.printStackTrace();
-            }
+        produceMessages(message, topicName, 0, count);
+    }
+
+    protected static void produceMessages(String message, String topicName, int start, int end) {
+        for (int i = start; i < end; i++) {
+            produceMessage(message + "-" + i, topicName);
         }
     }
 
-    protected static MessageId produceMessage(String message, String topicName)
-            throws PulsarClientException {
-        return getProducer(topicName).send(message.getBytes(StandardCharsets.UTF_8));
+    protected static void produceMessage(String message, String topicName) {
+        try {
+            getProducer(topicName).send(message.getBytes(StandardCharsets.UTF_8));
+        } catch (PulsarClientException e) {
+            sneakyThrow(e);
+        }
     }
 
 
@@ -164,34 +200,88 @@ public abstract class PulsarTestSupport extends JetTestSupport {
         }
     }
 
-    protected static StreamSource<String> setupConsumerSource(String topicName,
-                                                              FunctionEx<Message<byte[]>, String> projectionFn) {
-        return PulsarSources.pulsarConsumer(
-                topicName,
-                () -> PulsarClient.builder().serviceUrl(getServiceUrl()).build(),
-                () -> Schema.BYTES,
-                projectionFn);
-    }
-
-    protected static StreamSource<String> setupReaderSource(String topicName,
-                                                            FunctionEx<Message<byte[]>, String> projectionFn) {
-        return PulsarSources.pulsarReader(
-                topicName,
-                () -> PulsarClient.builder().serviceUrl(getServiceUrl()).build(),
-                () -> Schema.BYTES,
-                projectionFn);
-    }
-
-    protected static Sink<Integer> setupSink(String topicName) {
-        return PulsarSinks.pulsarSink(topicName,
-                                      () -> PulsarClient.builder().serviceUrl(getServiceUrl()).build(),
-                                      () -> Schema.DOUBLE, Integer::doubleValue);
-    }
-
     public static Stream<Arguments> pulsarVersions() {
+        String property = System.getProperty("testWithAllPulsarVersions", "false");
+        if (property.equalsIgnoreCase("true")) {
+            return Stream.of(
+                arguments(TestedVersions.PULSAR_4_IMAGE),
+                arguments(TestedVersions.PULSAR_5_IMAGE)
+            );
+        }
         return Stream.of(
-            arguments(TestedVersions.PULSAR_4_IMAGE),
-            arguments(TestedVersions.PULSAR_5_IMAGE)
+            arguments(TestedVersions.PULSAR_4_IMAGE)
         );
+    }
+
+    public static String sanitizedTestName(TestInfo testInfo) {
+        Optional<Method> testMethod = testInfo.getTestMethod();
+        String name = testMethod.orElseThrow(IllegalArgumentException::new).getName();
+        name = name.replace("(TestInfo)", "");
+        name = name.replace("-", "_");
+        name = name.replace(",", "_");
+        name = name.replaceAll("\\s+", "_");
+        return name;
+    }
+
+    protected SupplierEx<PulsarClient> notSerializableConnectionSupplier() {
+        return new SupplierEx<>() {
+            // used to make class non-serializable
+            @SuppressWarnings("unused")
+            private final Object object = new Object();
+
+            @Override
+            public PulsarClient getEx() {
+                return null;
+            }
+        };
+    }
+
+    protected  <T> Reader<T> newReader(String topicName, Schema<T> schema, List<T> results, Lock lock) {
+        try {
+            return getClient().newReader(schema)
+                       .topic(topicName)
+                       .subscriptionName(randomName())
+                       .startMessageId(MessageId.earliest)
+                       .readerListener((r, msg) -> {
+                           lock.lock();
+                           try {
+                               results.add(msg.getValue());
+                           } finally {
+                               lock.unlock();
+                           }
+                       })
+                       .create();
+        } catch (PulsarClientException e) {
+            throw new RuntimeException(e);
+        }
+    }
+    protected  <T> Reader<T> newReader(String topicName, Schema<T> schema, Map<String, T> results) {
+        try {
+            return getClient().newReader(schema)
+                              .topic(topicName)
+                              .subscriptionName(randomName())
+                              .startMessageId(MessageId.earliest)
+                              .readerListener((r, msg) -> results.put(msg.getKey(), msg.getValue()))
+                              .create();
+        } catch (PulsarClientException e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+    protected static void createTopic(String topicName, boolean partitioned) {
+        createTopic(topicName, partitioned ? NUM_PARTITIONS : null);
+    }
+
+    protected static void createTopic(String topicName, Integer partitionCount) {
+        boolean partitioned = partitionCount != null;
+        try (var admin = PulsarAdmin.builder().serviceHttpUrl(pulsarContainer.getHttpServiceUrl()).build()) {
+            if (partitioned) {
+                admin.topics().createPartitionedTopic(topicName, partitionCount);
+            } else {
+                admin.topics().createNonPartitionedTopic(topicName);
+            }
+        } catch (PulsarClientException | PulsarAdminException e) {
+            throw new RuntimeException(e);
+        }
     }
 }

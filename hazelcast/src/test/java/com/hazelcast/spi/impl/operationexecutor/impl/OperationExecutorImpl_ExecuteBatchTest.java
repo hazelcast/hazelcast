@@ -66,6 +66,26 @@ public class OperationExecutorImpl_ExecuteBatchTest extends OperationExecutorImp
     }
 
     @Test
+    public void whenFactoryThrows_thenRestOfBatchRuns() {
+        config.setProperty(PARTITION_OPERATION_THREAD_COUNT.getName(), "1");
+        initExecutor();
+
+        final BitSet partitions = newPartitions();
+        final DummyPartitionTaskFactory taskFactory = new DummyPartitionTaskFactory() {
+            @Override
+            public Object create(int partitionId) {
+                if (partitionId == 0) {
+                    throw new IllegalStateException("Expected failure");
+                }
+                return super.create(partitionId);
+            }
+        };
+        executor.executeOnPartitions(taskFactory, partitions);
+
+        assertTrueEventually(() -> assertEquals(partitions.length() - 1, taskFactory.completed.get()));
+    }
+
+    @Test
     public void noMoreBubble() {
         config.setProperty(PARTITION_OPERATION_THREAD_COUNT.getName(), "1");
         initExecutor();

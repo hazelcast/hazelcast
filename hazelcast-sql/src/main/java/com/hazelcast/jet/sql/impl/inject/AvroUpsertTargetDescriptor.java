@@ -38,7 +38,7 @@ public final class AvroUpsertTargetDescriptor implements UpsertTargetDescriptor 
 
     @Override
     public UpsertTarget create(ExpressionEvalContext evalContext) {
-        return new AvroUpsertTarget(schema);
+        return new AvroUpsertTarget(schema, evalContext.getSerializationService());
     }
 
     @Override

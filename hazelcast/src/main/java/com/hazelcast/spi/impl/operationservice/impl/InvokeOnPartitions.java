@@ -77,32 +77,26 @@ final class InvokeOnPartitions extends AbstractInvokeOnPartitions {
             final Address address = mp.getKey();
             List<Integer> partitions = mp.getValue();
             PartitionIteratingOperation op = new PartitionIteratingOperation(operationFactory, toIntArray(partitions));
-            operationService.createInvocationBuilder(serviceName, op, address)
-                            .setTryCount(TRY_COUNT)
-                            .setTryPauseMillis(TRY_PAUSE_MILLIS)
-                            .invoke()
-                            .whenCompleteAsync(new FirstAttemptExecutionCallback(partitions), internalAsyncExecutor)
-                            .handleAsync((result, exception) -> {
-                                if (exception != null) {
-                                    logger.warning(exception);
-                                }
-                                return result;
-                            }, internalAsyncExecutor);
+            handleAsync(operationService.createInvocationBuilder(serviceName, op, address)
+                                        .setTryCount(TRY_COUNT)
+                                        .setTryPauseMillis(TRY_PAUSE_MILLIS)
+                                        .invoke(),
+                        new FirstAttemptExecutionCallback(partitions));
         }
     }
 
     private void retryPartition(final int partitionId) {
-        operationService.createInvocationBuilder(serviceName, createOperation(partitionId), partitionId)
-                        .invoke()
-                        .whenCompleteAsync((response, throwable) -> {
-                            if (throwable == null) {
-                                setPartitionResult(partitionId, response);
-                                decrementLatchAndHandle(1);
-                            } else {
-                                setPartitionResult(partitionId, throwable);
-                                decrementLatchAndHandle(1);
-                            }
-                        }, internalAsyncExecutor);
+        handleAsync(operationService.createInvocationBuilder(serviceName, createOperation(partitionId), partitionId)
+                                    .invoke(),
+                    (response, throwable) -> {
+                        if (throwable == null) {
+                            setPartitionResult(partitionId, response);
+                            decrementLatchAndHandle(1);
+                        } else {
+                            setPartitionResult(partitionId, throwable);
+                            decrementLatchAndHandle(1);
+                        }
+                    });
     }
 
     private void decrementLatchAndHandle(int count) {

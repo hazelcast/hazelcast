@@ -17,14 +17,17 @@
 package com.hazelcast.spi.impl.operationservice.impl;
 
 import com.hazelcast.config.Config;
+import com.hazelcast.core.HazelcastException;
 import com.hazelcast.core.HazelcastInstance;
 import com.hazelcast.nio.ObjectDataInput;
 import com.hazelcast.nio.ObjectDataOutput;
 import com.hazelcast.nio.serialization.DataSerializableFactory;
 import com.hazelcast.nio.serialization.IdentifiedDataSerializable;
+import com.hazelcast.spi.impl.operationexecutor.impl.PartitionOperationThread;
 import com.hazelcast.spi.impl.operationservice.Operation;
 import com.hazelcast.spi.impl.operationservice.OperationFactory;
 import com.hazelcast.spi.impl.operationservice.impl.operations.PartitionAwareOperationFactory;
+import com.hazelcast.test.ExpectedRuntimeException;
 import com.hazelcast.test.HazelcastParallelClassRunner;
 import com.hazelcast.test.HazelcastTestSupport;
 import com.hazelcast.test.TestHazelcastInstanceFactory;
@@ -39,14 +42,21 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedList;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static com.hazelcast.spi.properties.ClusterProperty.OPERATION_CALL_TIMEOUT_MILLIS;
 import static com.hazelcast.spi.properties.ClusterProperty.PARTITION_COUNT;
+import static com.hazelcast.spi.properties.ClusterProperty.PARTITION_OPERATION_THREAD_COUNT;
 import static com.hazelcast.test.Accessors.getOperationService;
 import static java.util.Collections.emptyList;
+import static java.util.concurrent.TimeUnit.SECONDS;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.Assert.assertEquals;
 
 @RunWith(HazelcastParallelClassRunner.class)
@@ -249,7 +259,122 @@ public class OperationServiceImpl_invokeOnPartitionsTest extends HazelcastTestSu
         assertEquals(2, result.values().iterator().next());
     }
 
-    private static class OperationFactoryImpl extends AbstractOperationFactor {
+    @Test
+    public void testFailureInCompletionCallback_completesFutureExceptionally() {
+        Config config = new Config().setProperty(PARTITION_COUNT.getName(), "1");
+        HazelcastInstance hz = createHazelcastInstance(config);
+        OperationServiceImpl opService = getOperationService(hz);
+
+        CompletableFuture<Map<Integer, Object>> future =
+                opService.invokeOnAllPartitionsAsync(null, new FailingRetryOperationFactory());
+
+        assertThatThrownBy(() -> future.get(ASSERT_TRUE_EVENTUALLY_TIMEOUT, SECONDS))
+                .isInstanceOf(ExecutionException.class)
+                .hasCauseInstanceOf(IllegalStateException.class)
+                .hasRootCauseMessage("Cannot create retry operation");
+    }
+
+    @Test
+    public void testFailureInFactoryOnPartitionThread_partitionsAreRetried() throws Exception {
+        HazelcastInstance hz = createHazelcastInstance(tenPartitionsOnTwoThreads());
+        OperationServiceImpl opService = getOperationService(hz);
+
+        FailingOnPartitionThreadOperationFactory factory = new FailingOnPartitionThreadOperationFactory();
+        Future<Map<Integer, Object>> future = opService.invokeOnAllPartitionsAsync(null, factory);
+
+        Map<Integer, Object> result = future.get(ASSERT_TRUE_EVENTUALLY_TIMEOUT, SECONDS);
+        assertEquals(10, factory.failures.get());
+        assertEquals(10, result.size());
+        for (Map.Entry<Integer, Object> entry : result.entrySet()) {
+            int partitionId = entry.getKey();
+            assertEquals(partitionId * 2, entry.getValue());
+        }
+    }
+
+    @Test
+    public void testFailureInPartitionAwareFactoryOnPartitionThread_partitionsAreRetried() throws Exception {
+        HazelcastInstance hz = createHazelcastInstance(tenPartitionsOnTwoThreads());
+        OperationServiceImpl opService = getOperationService(hz);
+
+        FailingOnPartitionThreadPartitionAwareFactory factory = new FailingOnPartitionThreadPartitionAwareFactory();
+        Future<Map<Integer, Object>> future = opService.invokeOnAllPartitionsAsync(null, factory);
+
+        Map<Integer, Object> result = future.get(ASSERT_TRUE_EVENTUALLY_TIMEOUT, SECONDS);
+        assertEquals(10, factory.failures.get());
+        assertEquals(10, result.size());
+        for (Map.Entry<Integer, Object> entry : result.entrySet()) {
+            int partitionId = entry.getKey();
+            assertEquals(partitionId * 2, entry.getValue());
+        }
+    }
+
+    @Test
+    public void testFailureInFactoryOnEveryThread_completesFutureExceptionally() {
+        HazelcastInstance hz = createHazelcastInstance(tenPartitionsOnTwoThreads());
+        OperationServiceImpl opService = getOperationService(hz);
+
+        CompletableFuture<Map<Integer, Object>> future =
+                opService.invokeOnAllPartitionsAsync(null, new AlwaysFailingOperationFactory());
+
+        assertThatThrownBy(() -> future.get(ASSERT_TRUE_EVENTUALLY_TIMEOUT, SECONDS))
+                .isInstanceOf(ExecutionException.class)
+                .hasCauseInstanceOf(IllegalStateException.class)
+                .hasRootCauseMessage("Cannot create operation");
+    }
+
+    @Test
+    public void testFailureInFactoryOnLocalPartitionThreads_completesFutureExceptionally() {
+        HazelcastInstance hz = createHazelcastInstance(tenPartitionsOnTwoThreads());
+        warmUpPartitions(hz);
+        OperationServiceImpl opService = getOperationService(hz);
+
+        assertThatThrownBy(() -> opService.invokeOnRelevantLocalPartitions(null, new AlwaysFailingOperationFactory(), 0,
+                SECONDS.toMillis(ASSERT_TRUE_EVENTUALLY_TIMEOUT)))
+                .isInstanceOf(ExecutionException.class)
+                .hasCauseInstanceOf(HazelcastException.class)
+                .hasMessageContaining("after 10 retries");
+    }
+
+    // Two partition threads for ten partitions, so a factory failure is followed by more partitions in the same batch.
+    private static Config tenPartitionsOnTwoThreads() {
+        return new Config()
+                .setProperty(PARTITION_COUNT.getName(), "10")
+                .setProperty(PARTITION_OPERATION_THREAD_COUNT.getName(), "2");
+    }
+
+    /**
+     * Fails the first operation it creates and throws on every later creation.
+     */
+    private static class FailingRetryOperationFactory extends AbstractOperationFactory {
+        private final AtomicBoolean created = new AtomicBoolean();
+
+        @Override
+        public Operation createOperation() {
+            if (created.compareAndSet(false, true)) {
+                return new FailingOperation();
+            }
+            throw new IllegalStateException("Cannot create retry operation");
+        }
+
+        @Override
+        public int getFactoryId() {
+            return 0;
+        }
+
+        @Override
+        public int getClassId() {
+            return 0;
+        }
+    }
+
+    private static class FailingOperation extends Operation {
+        @Override
+        public void run() {
+            throw new ExpectedRuntimeException();
+        }
+    }
+
+    private static class OperationFactoryImpl extends AbstractOperationFactory {
         @Override
         public Operation createOperation() {
             return new OperationImpl();
@@ -266,7 +391,28 @@ public class OperationServiceImpl_invokeOnPartitionsTest extends HazelcastTestSu
         }
     }
 
-    private static class SlowOperationFactoryImpl extends AbstractOperationFactor {
+    // Fails inside PartitionIteratingOperation on the partition threads, but succeeds when the caller retries the partitions.
+    private static class FailingOnPartitionThreadOperationFactory extends OperationFactoryImpl {
+        private final AtomicInteger failures = new AtomicInteger();
+
+        @Override
+        public Operation createOperation() {
+            if (Thread.currentThread() instanceof PartitionOperationThread) {
+                failures.incrementAndGet();
+                throw new IllegalStateException("Expected failure on a partition thread");
+            }
+            return super.createOperation();
+        }
+    }
+
+    private static class AlwaysFailingOperationFactory extends OperationFactoryImpl {
+        @Override
+        public Operation createOperation() {
+            throw new IllegalStateException("Cannot create operation");
+        }
+    }
+
+    private static class SlowOperationFactoryImpl extends AbstractOperationFactory {
         @Override
         public Operation createOperation() {
             return new SlowOperation();
@@ -290,7 +436,7 @@ public class OperationServiceImpl_invokeOnPartitionsTest extends HazelcastTestSu
         }
     }
 
-    private abstract static class AbstractOperationFactor implements OperationFactory {
+    private abstract static class AbstractOperationFactory implements OperationFactory {
         @Override
         public void writeData(ObjectDataOutput out) throws IOException {
         }
@@ -360,6 +506,19 @@ public class OperationServiceImpl_invokeOnPartitionsTest extends HazelcastTestSu
         @Override
         public void readData(ObjectDataInput in) throws IOException {
             this.partitions = in.readIntArray();
+        }
+    }
+
+    private static class FailingOnPartitionThreadPartitionAwareFactory extends PartitionAwareOperationFactoryImpl {
+        private final AtomicInteger failures = new AtomicInteger();
+
+        @Override
+        public Operation createPartitionOperation(int partition) {
+            if (Thread.currentThread() instanceof PartitionOperationThread) {
+                failures.incrementAndGet();
+                throw new IllegalStateException("Expected failure on a partition thread");
+            }
+            return super.createPartitionOperation(partition);
         }
     }
 

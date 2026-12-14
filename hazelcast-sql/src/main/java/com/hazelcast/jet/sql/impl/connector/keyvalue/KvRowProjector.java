@@ -97,6 +97,9 @@ public class KvRowProjector implements Row {
     }
 
     public JetSqlRow project(Object key, Object value) {
+        if (value instanceof Data data) {
+            return project(key, null, null, data);
+        }
         return project(key, null, value, null);
     }
 

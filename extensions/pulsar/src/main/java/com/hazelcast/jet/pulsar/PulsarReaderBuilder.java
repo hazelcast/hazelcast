@@ -16,43 +16,54 @@
 
 package com.hazelcast.jet.pulsar;
 
+import com.hazelcast.function.ConsumerEx;
 import com.hazelcast.function.FunctionEx;
 import com.hazelcast.function.SupplierEx;
-import com.hazelcast.jet.pipeline.SourceBuilder;
+import com.hazelcast.jet.core.Vertex;
+import com.hazelcast.jet.pipeline.DataConnectionRef;
+import com.hazelcast.jet.pipeline.Sources;
 import com.hazelcast.jet.pipeline.StreamSource;
-import com.hazelcast.logging.ILogger;
+import com.hazelcast.jet.pulsar.impl.PulsarSourceConfig;
+import com.hazelcast.nio.ObjectDataInput;
+import com.hazelcast.nio.ObjectDataOutput;
+import com.hazelcast.nio.serialization.DataSerializable;
 import org.apache.pulsar.client.api.Message;
 import org.apache.pulsar.client.api.MessageId;
 import org.apache.pulsar.client.api.PulsarClient;
-import org.apache.pulsar.client.api.PulsarClientException;
-import org.apache.pulsar.client.api.Reader;
+import org.apache.pulsar.client.api.ReaderBuilder;
 import org.apache.pulsar.client.api.Schema;
 
 import javax.annotation.Nonnull;
-import java.io.IOException;
-import java.io.Serializable;
-import java.util.HashMap;
+import java.io.Serial;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ArrayBlockingQueue;
-import java.util.concurrent.BlockingQueue;
 
+import static com.hazelcast.internal.tpcengine.util.Preconditions.checkNotNull;
+import static com.hazelcast.internal.util.StringUtil.shorten;
+import static com.hazelcast.jet.impl.util.Util.checkNonNullAndSerializable;
 import static com.hazelcast.jet.impl.util.Util.checkSerializable;
+import static com.hazelcast.jet.pulsar.impl.StreamPulsarViaReaderP.processorMetaSupplier;
+import static com.hazelcast.jet.pulsar.impl.Utils.MAX_TOPICS_LENGTH;
+import static java.util.Objects.requireNonNull;
 
 /**
  * See {@link PulsarSources#pulsarReaderBuilder(String, SupplierEx, SupplierEx, FunctionEx)}
  *
  * @param <M> the type of the message read by {@code pulsarReader}
  * @param <T> the type of data emitted from {@code StreamSource}
+ * @since 6.0
  */
-public final class PulsarReaderBuilder<M, T> implements Serializable {
+public final class PulsarReaderBuilder<M, T> {
 
-    private final String topic;
-    private final SupplierEx<PulsarClient> connectionSupplier;
-    private Map<String, Object> readerConfig;
-    private SupplierEx<Schema<M>> schemaSupplier;
     private FunctionEx<Message<M>, T> projectionFn;
+    private final PulsarSourceConfig<M, T> conf = new PulsarSourceConfig<>();
 
+    public PulsarReaderBuilder(SupplierEx<Schema<M>> schemaSupplier) {
+        checkNonNullAndSerializable(schemaSupplier, "schemaSupplier");
+        conf.setSchemaSupplier(schemaSupplier);
+        conf.setOptions(Map.of());
+        projectionFn = GetValueFn.instance();
+    }
 
     /**
      * Required fields of Pulsar reader
@@ -67,32 +78,108 @@ public final class PulsarReaderBuilder<M, T> implements Serializable {
             @Nonnull SupplierEx<PulsarClient> connectionSupplier,
             @Nonnull SupplierEx<Schema<M>> schemaSupplier,
             @Nonnull FunctionEx<Message<M>, T> projectionFn) {
+        this(schemaSupplier);
         checkSerializable(connectionSupplier, "connectionSupplier");
-        checkSerializable(schemaSupplier, "schemaSupplier");
         checkSerializable(projectionFn, "projectionFn");
-        this.topic = topic;
-        this.connectionSupplier = connectionSupplier;
-        this.readerConfig = getDefaultReaderConfig();
-        this.schemaSupplier = schemaSupplier;
+
+        conf.setTopics(List.of(topic));
+        conf.setConnectionSupplier(connectionSupplier);
+        conf.setSchemaSupplier(schemaSupplier);
         this.projectionFn = projectionFn;
     }
 
+    @Nonnull
+    public PulsarReaderBuilder<M, T> topic(@Nonnull String... topics) {
+        checkNotNull(topics, "topics");
+        conf.setTopics(List.of(topics));
+        return this;
+    }
 
-    private static Map<String, Object> getDefaultReaderConfig() {
-        Map<String, Object> defaultReaderConfig = new HashMap<>();
-        defaultReaderConfig.put("readerName", "hazelcast-jet-reader");
-        return defaultReaderConfig;
+    @Nonnull
+    public PulsarReaderBuilder<M, T> connectionSupplier(@Nonnull SupplierEx<PulsarClient> connectionSupplier) {
+        checkSerializable(connectionSupplier, "connectionSupplier");
+        conf.setConnectionSupplier(connectionSupplier);
+        return this;
+    }
+
+    @Nonnull
+    public PulsarReaderBuilder<M, T> dataConnectionRef(@Nonnull DataConnectionRef dataConnectionRef) {
+        requireNonNull(dataConnectionRef, "dataConnectionRef");
+        conf.setDataConnectionRef(dataConnectionRef);
+        return this;
     }
 
     /**
-     * @param readerConfig Pulsar reader configurations that must contain reader name
+     * Provides function, that will convert Pulsar's {@link Message} to user-defined type.
+     * <p>
+     * Please note, that by default Pulsar connector uses {@link ReaderBuilder#poolMessages(boolean) message pooling},
+     * so if you want to use some kind of identity function (other than {@link FunctionEx#identity()}) as projection function,
+     * you need to disable pooling first via {@link #disableMessagePooling()}..
+     */
+    @SuppressWarnings("unchecked")
+    @Nonnull
+    public <NEW_T> PulsarReaderBuilder<M, NEW_T> projectionFn(@Nonnull FunctionEx<Message<M>, NEW_T> projectionFn) {
+        checkNonNullAndSerializable(projectionFn, "projectionFn");
+        this.projectionFn = (FunctionEx<Message<M>, T>) projectionFn;
+        return (PulsarReaderBuilder<M, NEW_T>) this;
+    }
+
+    /**
+     * Marks {@link #projectionFn(FunctionEx)} as {@link FunctionEx#identity()}, which also disables message pooling.
      */
     @Nonnull
-    public PulsarReaderBuilder<M, T> readerConfig(
-            @Nonnull Map<String, Object> readerConfig
-    ) {
+    public PulsarReaderBuilder<M, Message<M>> identityProjectionFn() {
+        disableMessagePooling();
+        return projectionFn(FunctionEx.identity());
+    }
+
+    /**
+     * By default, this connector uses {@link ReaderBuilder#poolMessages(boolean) message pooling} functionality.
+     * If the {@link Message} objects must be available after {@link #projectionFn(FunctionEx)} is applied, this functionality
+     * must be turned off.
+     */
+    @Nonnull
+    public PulsarReaderBuilder<M, T> disableMessagePooling() {
+        this.conf.setEnableMessagePooling(false);
+        return this;
+    }
+
+    /**
+     * Allows additional customization and invocation of other {@link ReaderBuilder} method,
+     * that doesn't have a representative here.
+     */
+    @Nonnull
+    public PulsarReaderBuilder<M, T> readerCustomizer(@Nonnull ConsumerEx<ReaderBuilder<M>> readerCustomizer) {
+        checkNonNullAndSerializable(readerCustomizer, "readerCustomizer");
+        conf.setReaderCustomizer(readerCustomizer);
+        return this;
+    }
+
+    /**
+     * @param readerConfig Pulsar reader configurations that must contain reader name. All properties should start with
+     *                     correct prefix, e.g. pulsar.client for PulsarClient-related property.
+     */
+    @Nonnull
+    public PulsarReaderBuilder<M, T> readerConfig(@Nonnull Map<String, Object> readerConfig) {
         checkSerializable(readerConfig, "readerConfig");
-        this.readerConfig = readerConfig;
+        conf.setOptions(readerConfig);
+        return this;
+    }
+
+    /**
+     * Preferred local parallelism for every processor created by this builder.
+     */
+    public PulsarReaderBuilder<M, T> preferredLocalParallelism(int preferredLocalParallelism) {
+        this.conf.setLocalParallelism(Vertex.checkLocalParallelism(preferredLocalParallelism));
+        return this;
+    }
+
+    /**
+     * @param startOffset message from which the reading will be started
+     */
+    @Nonnull
+    public PulsarReaderBuilder<M, T> initialOffset(@Nonnull MessageId startOffset) {
+        conf.setInitialOffset(startOffset);
         return this;
     }
 
@@ -101,118 +188,38 @@ public final class PulsarReaderBuilder<M, T> implements Serializable {
      */
     @Nonnull
     public StreamSource<T> build() {
-        return SourceBuilder.timestampedStream("pulsar-reader-source", ctx -> new PulsarReaderBuilder.ReaderContext<>(
-                ctx.logger(), connectionSupplier.get(), topic, readerConfig, schemaSupplier, projectionFn))
-                .<T>fillBufferFn(PulsarReaderBuilder.ReaderContext::fillBuffer)
-                .createSnapshotFn(PulsarReaderBuilder.ReaderContext::createSnapshot)
-                .restoreSnapshotFn(PulsarReaderBuilder.ReaderContext::restoreSnapshot)
-                .destroyFn(PulsarReaderBuilder.ReaderContext::destroy)
-                .build();
+        conf.setProjectionFn(projectionFn);
+        conf.validate();
+        final PulsarSourceConfig<M, T> localSourceConf = new PulsarSourceConfig<>(conf);
+        String sourceName = "pulsarReader(" + shorten(String.join(",", localSourceConf.getTopics()), MAX_TOPICS_LENGTH) + ")";
+        return Sources.streamFromProcessorWithWatermarks(sourceName, true,
+                                                         eventTimePolicy ->
+                                                             processorMetaSupplier(localSourceConf, eventTimePolicy));
     }
 
-    /**
-     * A context for the Pulsar Reader, the fault-tolerant stream source of Apache Pulsar
-     *
-     * @param <M> the type of the value of message read by {@code PulsarConsumer}
-     * @param <T> the type of the emitted item after projection.
-     */
-    private static final class ReaderContext<M, T> {
-        private static final int QUEUE_CAP = 1024;
-        private static final int MAX_FILL_MESSAGES = 128;
+    private static class GetValueFn<M> implements FunctionEx<Message<M>, M>, DataSerializable {
+        @SuppressWarnings("rawtypes")
+        private static final GetValueFn INSTANCE = new GetValueFn();
 
-        private final ILogger logger;
-        private final PulsarClient client;
-        private final BlockingQueue<Message<M>> queue = new ArrayBlockingQueue<>(QUEUE_CAP);
+        @Serial
+        private static final long serialVersionUID = 1L;
 
-        private final FunctionEx<Message<M>, T> projectionFn;
-        private final Map<String, Object> readerConfig;
-        private final Schema<M> schema;
-        private final String topic;
-        private Reader<M> reader;
-        private MessageId offset = MessageId.earliest;
-
-        private ReaderContext(
-                @Nonnull ILogger logger,
-                @Nonnull PulsarClient client,
-                @Nonnull String topic,
-                @Nonnull Map<String, Object> readerConfig,
-                @Nonnull SupplierEx<Schema<M>> schemaSupplier,
-                @Nonnull FunctionEx<Message<M>, T> projectionFn
-        ) {
-            this.logger = logger;
-            this.client = client;
-            this.topic = topic;
-            this.readerConfig = readerConfig;
-            this.schema = schemaSupplier.get();
-            this.projectionFn = projectionFn;
+        @SuppressWarnings("unchecked")
+        static <T, M> FunctionEx<Message<M>, T> instance() {
+            return INSTANCE;
         }
 
-        /**
-         * Receive the messages as a batch.
-         * In this method, emitted items are created by applying the projection function
-         * to the messages received from Pulsar client. If there is an event time
-         * associated with the message, it sets the event time as the timestamp of the
-         * emitted item. Otherwise, it sets the publish time(which always exists)
-         * of the message as the timestamp.
-         */
-        private void fillBuffer(SourceBuilder.TimestampedSourceBuffer<T> sourceBuffer) throws PulsarClientException {
-            if (reader == null) {
-                createReader();
-            }
-            int count = 0;
-            while (!queue.isEmpty() && count++ < MAX_FILL_MESSAGES) {
-                Message<M> message = queue.poll();
-                long timestamp;
-                if (message.getEventTime() != 0) {
-                    timestamp = message.getEventTime();
-                } else {
-                    timestamp = message.getPublishTime();
-                }
-                T item = projectionFn.apply(message);
-                offset = message.getMessageId();
-                if (item != null) {
-                    sourceBuffer.add(item, timestamp);
-                }
-            }
+        @Override
+        public M applyEx(Message<M> message) {
+            return message.getValue();
         }
 
-        private void createReader() throws PulsarClientException {
-            reader = client.newReader(schema)
-                           .topic(topic)
-                           .startMessageId(offset)
-                           .loadConf(readerConfig)
-                           .readerListener((r, msg) -> {
-                               try {
-                                   queue.put(msg);
-                               } catch (InterruptedException e) {
-                                   Thread.currentThread().interrupt();
-                               }
-                           })
-                           .receiverQueueSize(QUEUE_CAP)
-                           .create();
+        @Override
+        public void writeData(ObjectDataOutput out) {
         }
 
-        byte[] createSnapshot() {
-            return offset.toByteArray();
-        }
-
-        void restoreSnapshot(List<byte[]> snapshots) throws IOException {
-            offset = MessageId.fromByteArray(snapshots.get(0));
-        }
-
-        private void destroy() {
-            try {
-                if (reader != null) {
-                    reader.close();
-                }
-            } catch (IOException e) {
-                logger.warning("Error while closing the 'Pulsar Reader'.", e);
-            }
-            try {
-                client.shutdown();
-            } catch (PulsarClientException e) {
-                logger.warning("Error while shutting down the 'PulsarClient'.", e);
-            }
+        @Override
+        public void readData(ObjectDataInput in) {
         }
     }
 }

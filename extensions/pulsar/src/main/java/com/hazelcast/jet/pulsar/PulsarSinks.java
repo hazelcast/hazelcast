@@ -20,10 +20,13 @@ import com.hazelcast.function.FunctionEx;
 import com.hazelcast.function.SupplierEx;
 
 import com.hazelcast.jet.pipeline.Sink;
+import org.apache.pulsar.client.api.Producer;
 import org.apache.pulsar.client.api.PulsarClient;
 import org.apache.pulsar.client.api.Schema;
 
 import javax.annotation.Nonnull;
+
+import static com.hazelcast.internal.util.Preconditions.checkNotNull;
 
 /**
  * Contains factory methods for Pulsar sinks.
@@ -45,8 +48,6 @@ public final class PulsarSinks {
      * @param schemaSupplier     Pulsar messaging schema supplier.
      * @param <E>                the type of stream items that sink accepts
      * @param <M>                the type of the message published by {@code PulsarProducer}
-     *
-     * @since 6.0
      */
     @Nonnull
     public static <E, M> PulsarSinkBuilder<E, M> builder(
@@ -60,6 +61,63 @@ public final class PulsarSinks {
     }
 
     /**
+     * Returns a builder object that offers a step-by-step fluent API to build
+     * a custom Pulsar {@link Sink} for the Pipeline API.
+     *
+     * @param <E>                the type of stream items that sink accepts
+     * @param <M>                the type of stream items that will be written to Pulsar's {@link Producer}.
+     * @param schemaSupplier     Pulsar messaging schema supplier.
+     */
+    @Nonnull
+    public static <E, M> PulsarSinkBuilder<E, M> builder(@Nonnull SupplierEx<Schema<M>> schemaSupplier,
+                                                         @Nonnull FunctionEx<? super E, M> extractValueFn) {
+        return new PulsarSinkBuilder<>(schemaSupplier, extractValueFn);
+    }
+
+    /**
+     * Returns a builder object that offers a step-by-step fluent API to build
+     * a custom Pulsar {@link Sink} for the Pipeline API.
+     *
+     * <p>
+     * This version sets {@link FunctionEx#identity()} as {@link PulsarSinkBuilder#extractValueFn(FunctionEx)}.
+     *
+     * @param schemaSupplier     Pulsar messaging schema supplier.
+     */
+    @Nonnull
+    public static <M> PulsarSinkBuilder<M, M> builder(@Nonnull SupplierEx<Schema<M>> schemaSupplier) {
+        return builder(schemaSupplier, FunctionEx.identity());
+    }
+
+    /**
+     * Returns a builder object that offers a step-by-step fluent API to build
+     * a custom Pulsar {@link Sink} for the Pipeline API.
+     *
+     * @param schema             schema of pulsar message value.
+     */
+    @Nonnull
+    public static <M> PulsarSinkBuilder<M, M> builder(@Nonnull PulsarSchema<M> schema) {
+        checkNotNull(schema, "schema");
+        //noinspection unchecked
+        SupplierEx<Schema<M>> schemaSupplier = schema.supplierV4();
+        return builder(schemaSupplier);
+    }
+
+    /**
+     * Returns a builder object that offers a step-by-step fluent API to build
+     * a custom Pulsar {@link Sink} for the Pipeline API.
+     *
+     * @param schema             schema of pulsar message value.
+     */
+    @Nonnull
+    public static <E, M> PulsarSinkBuilder<E, M> builder(@Nonnull PulsarSchema<M> schema,
+                                                      @Nonnull FunctionEx<? super E, M> extractValueFn) {
+        checkNotNull(schema, "schema");
+        //noinspection unchecked
+        SupplierEx<Schema<M>> schemaSupplier = schema.supplierV4();
+        return builder(schemaSupplier, extractValueFn);
+    }
+
+    /**
      * Convenience for {@link #builder(String, SupplierEx, SupplierEx, FunctionEx)}.
      * It creates a basic Pulsar sink that connect the topic.
      *
@@ -69,8 +127,6 @@ public final class PulsarSinks {
      * @param extractValueFn     Pulsar messaging schema supplier.
      * @param <E>                the type of stream items that sink accepts
      * @param <M>                the type of the message published by {@code PulsarProducer}
-     *
-     * @since 6.0
      */
     @Nonnull
     public static <E, M> Sink<E> pulsarSink(
@@ -81,5 +137,4 @@ public final class PulsarSinks {
     ) {
         return PulsarSinks.<E, M>builder(topic, connectionSupplier, schemaSupplier, extractValueFn).build();
     }
-
 }
