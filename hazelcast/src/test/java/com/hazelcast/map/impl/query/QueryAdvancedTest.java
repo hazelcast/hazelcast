@@ -22,6 +22,7 @@ import com.hazelcast.config.IndexType;
 import com.hazelcast.config.MapStoreConfig;
 import com.hazelcast.core.HazelcastException;
 import com.hazelcast.core.HazelcastInstance;
+import com.hazelcast.core.HazelcastJsonValue;
 import com.hazelcast.map.IMap;
 import com.hazelcast.map.MapStoreAdapter;
 import com.hazelcast.map.listener.EntryExpiredListener;
@@ -43,6 +44,7 @@ import org.junit.experimental.categories.Category;
 import org.junit.runner.RunWith;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -52,7 +54,9 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static com.hazelcast.internal.util.RootCauseMatcher.rootCause;
+import static com.hazelcast.jet.datamodel.Tuple2.tuple2;
 import static com.hazelcast.map.impl.eviction.MapClearExpiredRecordsTask.PROP_CLEANUP_ENABLED;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
@@ -582,5 +586,35 @@ public class QueryAdvancedTest extends HazelcastTestSupport {
         assertThatThrownBy(() -> map.values(new ErrorThrowingPredicate()))
                 .isInstanceOf(HazelcastException.class)
                 .cause().has(rootCause(NoClassDefFoundError.class));
+    }
+
+    @Test
+    public void testSortedIndexSameDataDifferentType() {
+        testIndexSameDataDifferentType(IndexType.SORTED);
+    }
+
+    @Test
+    public void testHashIndexSameDataDifferentType() {
+        testIndexSameDataDifferentType(IndexType.HASH);
+    }
+
+    private void testIndexSameDataDifferentType(IndexType indexType) {
+        Config config = getConfig();
+        configureMap("map", config);
+        HazelcastInstance hazelcastInstance = createHazelcastInstance(config);
+
+        var map = hazelcastInstance.getMap("map");
+
+        // all keys have the same binary representation except type
+        map.put("a", tuple2("k1", "value"));
+        map.put(new HazelcastJsonValue("a"), tuple2("k2", "value"));
+        map.put("a".getBytes(StandardCharsets.UTF_8), tuple2("k3", "value"));
+
+        // sanity checks
+        assertThat((Map<?, ?>) map).hasSize(3);
+        assertThat(map.entrySet(Predicates.equal("this.value", "value"))).as("without index").hasSize(3);
+
+        map.addIndex(indexType, "this.value");
+        assertThat(map.entrySet(Predicates.equal("this.value", "value"))).as("with index").hasSize(3);
     }
 }
