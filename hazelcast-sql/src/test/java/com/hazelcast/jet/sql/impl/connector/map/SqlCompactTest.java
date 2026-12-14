@@ -37,6 +37,7 @@ import com.hazelcast.nio.serialization.genericrecord.GenericRecord;
 import com.hazelcast.nio.serialization.genericrecord.GenericRecordBuilder;
 import com.hazelcast.spi.impl.NodeEngine;
 import com.hazelcast.sql.HazelcastSqlException;
+import com.hazelcast.sql.SqlResult;
 import com.hazelcast.sql.SqlRow;
 import com.hazelcast.sql.SqlService;
 import com.hazelcast.test.HazelcastSerialClassRunner;
@@ -141,7 +142,7 @@ public class SqlCompactTest extends SqlTestSupport {
     @Test
     public void test_objectIsNotSupported() {
         String name = randomName();
-        assertThatThrownBy(() -> sqlService.execute("CREATE MAPPING " + name + " ("
+        assertThatThrownBy(() -> sqlService.executeUpdate("CREATE MAPPING " + name + " ("
                 + "key_id INT "
                 + ", object OBJECT "
                 + ") "
@@ -152,7 +153,7 @@ public class SqlCompactTest extends SqlTestSupport {
                 + ", '" + OPTION_VALUE_FORMAT + "'='" + COMPACT_FORMAT + '\''
                 + ", '" + OPTION_VALUE_COMPACT_TYPE_NAME + "'='" + PERSON_TYPE_NAME + '\''
                 + ")"
-        ).updateCount()).hasMessageContaining("Cannot derive Compact type for 'OBJECT'");
+        )).hasMessageContaining("Cannot derive Compact type for 'OBJECT'");
     }
 
     public static class Primitives {
@@ -178,9 +179,9 @@ public class SqlCompactTest extends SqlTestSupport {
     }
 
     @Test
-    public void test_readToClassWithNonNulls() throws IOException {
+    public void test_readToClassWithNonNulls() {
         String name = randomName();
-        sqlService.execute("CREATE MAPPING " + name + " ("
+        sqlService.executeUpdate("CREATE MAPPING " + name + " ("
                 + " __key INT "
                 + ", b BOOLEAN "
                 + ", bt TINYINT "
@@ -196,9 +197,9 @@ public class SqlCompactTest extends SqlTestSupport {
                 + ", '" + OPTION_VALUE_FORMAT + "'='" + COMPACT_FORMAT + '\''
                 + ", '" + OPTION_VALUE_COMPACT_TYPE_NAME + "'='" + Primitives.class.getName() + '\''
                 + ")"
-        ).updateCount();
+        );
 
-        sqlService.execute("SINK INTO " + name + " VALUES (1, true, 2, 3, 4, 5, 12.321, 124.311)").updateCount();
+        sqlService.executeUpdate("SINK INTO " + name + " VALUES (1, true, 2, 3, 4, 5, 12.321, 124.311)");
 
         IMap<Object, Object> map = client().getMap(name);
         Primitives primitives = (Primitives) map.get(1);
@@ -216,7 +217,7 @@ public class SqlCompactTest extends SqlTestSupport {
     @Test
     public void test_insertNulls() throws IOException {
         String name = randomName();
-        sqlService.execute("CREATE MAPPING " + name + " ("
+        sqlService.executeUpdate("CREATE MAPPING " + name + " ("
                 + "__key INT "
                 + ", b BOOLEAN "
                 + ", st VARCHAR "
@@ -238,10 +239,10 @@ public class SqlCompactTest extends SqlTestSupport {
                 + ", '" + OPTION_VALUE_FORMAT + "'='" + COMPACT_FORMAT + '\''
                 + ", '" + OPTION_VALUE_COMPACT_TYPE_NAME + "'='" + PERSON_TYPE_NAME + '\''
                 + ")"
-        ).updateCount();
+        );
 
-        sqlService.execute("SINK INTO " + name + " VALUES (1, null, null, null, "
-                + "null, null, null, null, null, null, null, null, null, null )").updateCount();
+        sqlService.executeUpdate("SINK INTO " + name + " VALUES (1, null, null, null, "
+                + "null, null, null, null, null, null, null, null, null, null )");
 
         Entry<Data, Data> entry = randomEntryFrom(name);
 
@@ -268,7 +269,7 @@ public class SqlCompactTest extends SqlTestSupport {
     @Test
     public void test_readNonNullKindsOfCompactViaSQL() {
         String name = randomName();
-        sqlService.execute("CREATE MAPPING " + name + " ("
+        sqlService.executeUpdate("CREATE MAPPING " + name + " ("
                 + " __key INT "
                 + ", b BOOLEAN "
                 + ", st VARCHAR "
@@ -290,7 +291,7 @@ public class SqlCompactTest extends SqlTestSupport {
                 + ", '" + OPTION_VALUE_FORMAT + "'='" + COMPACT_FORMAT + '\''
                 + ", '" + OPTION_VALUE_COMPACT_TYPE_NAME + "'='" + PERSON_TYPE_NAME + '\''
                 + ")"
-        ).updateCount();
+        );
 
         boolean b = true;
         String st = "test";
@@ -333,7 +334,7 @@ public class SqlCompactTest extends SqlTestSupport {
     @Test
     public void test_emptyColumnListIsNotAllowed() {
         String name = randomName();
-        assertThatThrownBy(() -> sqlService.execute("CREATE MAPPING " + name + ' '
+        assertThatThrownBy(() -> sqlService.executeUpdate("CREATE MAPPING " + name + ' '
                 + "TYPE " + IMapSqlConnector.TYPE_NAME + ' '
                 + "OPTIONS ("
                 + '\'' + OPTION_KEY_FORMAT + "'='" + COMPACT_FORMAT + '\''
@@ -341,13 +342,13 @@ public class SqlCompactTest extends SqlTestSupport {
                 + ", '" + OPTION_VALUE_FORMAT + "'='" + COMPACT_FORMAT + '\''
                 + ", '" + OPTION_VALUE_COMPACT_TYPE_NAME + "'='" + PERSON_TYPE_NAME + '\''
                 + ")"
-        ).iterator().next()).hasMessageContaining("Column list is required for Compact format");
+        )).hasMessageContaining("Column list is required for Compact format");
     }
 
     @Test
     public void test_fieldsMapping() throws IOException {
         String name = randomName();
-        sqlService.execute("CREATE MAPPING " + name + " ("
+        sqlService.executeUpdate("CREATE MAPPING " + name + " ("
                 + "key_id INT EXTERNAL NAME \"__key.id\""
                 + ", value_id INT EXTERNAL NAME \"this.id\""
                 + ") TYPE " + IMapSqlConnector.TYPE_NAME + ' '
@@ -359,7 +360,7 @@ public class SqlCompactTest extends SqlTestSupport {
                 + ")"
         );
 
-        sqlService.execute("SINK INTO " + name + " (value_id, key_id) VALUES (2, 1)");
+        sqlService.executeUpdate("SINK INTO " + name + " (value_id, key_id) VALUES (2, 1)");
 
         Entry<Data, Data> entry = randomEntryFrom(name);
 
@@ -378,7 +379,7 @@ public class SqlCompactTest extends SqlTestSupport {
     @Test
     public void test_schemaEvolution_fieldAdded() {
         String name = randomName();
-        sqlService.execute("CREATE MAPPING " + name + " ("
+        sqlService.executeUpdate("CREATE MAPPING " + name + " ("
                 + "key_id INT EXTERNAL NAME \"__key.id\""
                 + ", name VARCHAR "
                 + ") "
@@ -392,10 +393,10 @@ public class SqlCompactTest extends SqlTestSupport {
         );
 
         // insert initial record
-        sqlService.execute("SINK INTO " + name + " VALUES (1, 'Alice')");
+        sqlService.executeUpdate("SINK INTO " + name + " VALUES (1, 'Alice')");
 
         // alter schema
-        sqlService.execute("CREATE OR REPLACE MAPPING " + name + '('
+        sqlService.executeUpdate("CREATE OR REPLACE MAPPING " + name + '('
                 + "id INT EXTERNAL NAME \"__key.id\" "
                 + ", name VARCHAR"
                 + ", ssn BIGINT"
@@ -409,7 +410,7 @@ public class SqlCompactTest extends SqlTestSupport {
         );
 
         // insert record against new schema/class definition
-        sqlService.execute("SINK INTO " + name + " VALUES (2, 'Bob', 123456789)");
+        sqlService.executeUpdate("SINK INTO " + name + " VALUES (2, 'Bob', 123456789)");
 
         // assert both - initial & evolved - records are correctly read
         assertRowsAnyOrder(
@@ -424,7 +425,7 @@ public class SqlCompactTest extends SqlTestSupport {
     @Test
     public void test_schemaEvolution_fieldRemoved() {
         String name = randomName();
-        sqlService.execute("CREATE OR REPLACE MAPPING " + name + '('
+        sqlService.executeUpdate("CREATE OR REPLACE MAPPING " + name + '('
                 + "id INT EXTERNAL NAME \"__key.id\" "
                 + ", name VARCHAR"
                 + ", ssn BIGINT"
@@ -439,10 +440,10 @@ public class SqlCompactTest extends SqlTestSupport {
         );
 
         // insert initial record
-        sqlService.execute("SINK INTO " + name + " VALUES (1, 'Alice', 123456789)");
+        sqlService.executeUpdate("SINK INTO " + name + " VALUES (1, 'Alice', 123456789)");
 
         // alter schema
-        sqlService.execute("CREATE OR REPLACE MAPPING " + name + '('
+        sqlService.executeUpdate("CREATE OR REPLACE MAPPING " + name + '('
                 + "id INT EXTERNAL NAME \"__key.id\" "
                 + ", name VARCHAR"
                 + ") TYPE " + IMapSqlConnector.TYPE_NAME + ' '
@@ -455,7 +456,7 @@ public class SqlCompactTest extends SqlTestSupport {
         );
 
         // insert record against new schema/class definition
-        sqlService.execute("SINK INTO " + name + " VALUES (2, 'Bob')");
+        sqlService.executeUpdate("SINK INTO " + name + " VALUES (2, 'Bob')");
 
         // assert both - initial & evolved - records are correctly read
         assertRowsAnyOrder(
@@ -473,7 +474,7 @@ public class SqlCompactTest extends SqlTestSupport {
         TestAllTypesSqlConnector.create(sqlService, from);
 
         String to = randomName();
-        sqlService.execute("CREATE MAPPING " + to + " ("
+        sqlService.executeUpdate("CREATE MAPPING " + to + " ("
                 + " id INT EXTERNAL NAME \"__key.id\" "
                 + ", \"character\" VARCHAR "
                 + ", string VARCHAR "
@@ -498,7 +499,7 @@ public class SqlCompactTest extends SqlTestSupport {
                 + ")"
         );
 
-        sqlService.execute("SINK INTO " + to + " SELECT 13, 'a', string, \"boolean\", byte, short, \"int\", long, "
+        sqlService.executeUpdate("SINK INTO " + to + " SELECT 13, 'a', string, \"boolean\", byte, short, \"int\", long, "
                 + "\"float\", \"double\", \"decimal\", \"time\", \"date\", \"timestamp\", timestampTz "
                 + " FROM " + from + " f");
 
@@ -546,7 +547,7 @@ public class SqlCompactTest extends SqlTestSupport {
     @Test
     public void test_writingToTopLevelWhileNestedFieldMapped_implicit() {
         String mapName = randomName();
-        sqlService.execute("CREATE MAPPING " + mapName + "("
+        sqlService.executeUpdate("CREATE MAPPING " + mapName + "("
                 + "__key INT"
                 + ", name VARCHAR"
                 + ") TYPE " + IMapSqlConnector.TYPE_NAME + "\n"
@@ -559,23 +560,26 @@ public class SqlCompactTest extends SqlTestSupport {
         );
 
         assertThatThrownBy(() ->
-                sqlService.execute("SINK INTO " + mapName + "(__key, this) VALUES(1, null)").iterator().next())
+                sqlService.executeUpdate("SINK INTO " + mapName + "(__key, this) VALUES(1, null)"))
                 .hasMessageContaining("Writing to top-level fields of type OBJECT not supported");
 
-        clientSqlService.execute("SINK INTO " + mapName + " VALUES (1, 'foo')");
+        clientSqlService.executeUpdate("SINK INTO " + mapName + " VALUES (1, 'foo')");
 
-        Iterator<SqlRow> resultIter = clientSqlService.execute("SELECT __key, this, name FROM " + mapName).iterator();
-        SqlRow row = resultIter.next();
-        assertEquals(1, (int) row.getObject(0));
-        assertInstanceOf(GenericRecord.class, row.getObject(1));
-        assertEquals("foo", row.getObject(2));
-        assertFalse(resultIter.hasNext());
+        Iterator<SqlRow> resultIter;
+        try (SqlResult result = clientSqlService.execute("SELECT __key, this, name FROM " + mapName)) {
+            resultIter = result.iterator();
+            SqlRow row = resultIter.next();
+            assertEquals(1, (int) row.getObject(0));
+            assertInstanceOf(GenericRecord.class, row.getObject(1));
+            assertEquals("foo", row.getObject(2));
+            assertFalse(resultIter.hasNext());
+        }
     }
 
     @Test
     public void test_topLevelFieldExtraction() {
         String name = randomName();
-        sqlService.execute("CREATE MAPPING " + name + '('
+        sqlService.executeUpdate("CREATE MAPPING " + name + '('
                 + "id INT EXTERNAL NAME \"__key.id\" "
                 + ", name VARCHAR"
                 + " ) "
@@ -587,20 +591,22 @@ public class SqlCompactTest extends SqlTestSupport {
                 + ", '" + OPTION_VALUE_COMPACT_TYPE_NAME + "'='" + PERSON_TYPE_NAME + '\''
                 + ")"
         );
-        clientSqlService.execute("SINK INTO " + name + " (id, name) VALUES (1, 'Alice')");
+        clientSqlService.executeUpdate("SINK INTO " + name + " (id, name) VALUES (1, 'Alice')");
 
-        Iterator<SqlRow> rowIterator = clientSqlService.execute("SELECT __key, this FROM " + name).iterator();
-        SqlRow row = rowIterator.next();
-        assertFalse(rowIterator.hasNext());
+        try (SqlResult result = clientSqlService.execute("SELECT __key, this FROM " + name)) {
+            Iterator<SqlRow> rowIterator = result.iterator();
+            SqlRow row = rowIterator.next();
+            assertFalse(rowIterator.hasNext());
 
-        assertEquals(
-                GenericRecordBuilder.compact(PERSON_ID_TYPE_NAME).setNullableInt32("id", 1).build(),
-                row.getObject(0)
-        );
-        assertEquals(
-                GenericRecordBuilder.compact(PERSON_TYPE_NAME).setString("name", "Alice").build(),
-                row.getObject(1)
-        );
+            assertEquals(
+                    GenericRecordBuilder.compact(PERSON_ID_TYPE_NAME).setNullableInt32("id", 1).build(),
+                    row.getObject(0)
+            );
+            assertEquals(
+                    GenericRecordBuilder.compact(PERSON_TYPE_NAME).setString("name", "Alice").build(),
+                    row.getObject(1)
+            );
+        }
     }
 
     @Test
@@ -615,7 +621,7 @@ public class SqlCompactTest extends SqlTestSupport {
 
     private void when_explicitTopLevelField_then_fail(String field, String otherField) {
         assertThatThrownBy(() ->
-                sqlService.execute("CREATE MAPPING map ("
+                sqlService.executeUpdate("CREATE MAPPING map ("
                         + field + " VARCHAR"
                         + ", f VARCHAR EXTERNAL NAME \"" + otherField + ".f\""
                         + ") TYPE " + IMapSqlConnector.TYPE_NAME + ' '
@@ -624,7 +630,7 @@ public class SqlCompactTest extends SqlTestSupport {
                         + ", '" + OPTION_KEY_COMPACT_TYPE_NAME + "'='" + PERSON_ID_TYPE_NAME + '\''
                         + ", '" + OPTION_VALUE_FORMAT + "'='" + COMPACT_FORMAT + '\''
                         + ", '" + OPTION_VALUE_COMPACT_TYPE_NAME + "'='" + PERSON_TYPE_NAME + '\''
-                        + ")").iterator().next())
+                        + ")"))
                 .isInstanceOf(HazelcastSqlException.class)
                 .hasMessage("Cannot use the '" + field + "' field with Compact serialization");
     }

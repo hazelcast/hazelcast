@@ -6645,6 +6645,7 @@ public class ClientCompatibilityNullTest_2_4 {
         assertTrue(isEqual(aBoolean, parameters.rowPageLast));
         assertTrue(isEqual(aLong, parameters.updateCount));
         assertTrue(isEqual(null, parameters.error));
+        assertFalse(parameters.isIsRowSetExists);
     }
 
     @Test
@@ -6697,6 +6698,7 @@ public class ClientCompatibilityNullTest_2_4 {
         assertTrue(isEqual(null, parameters.error));
         assertFalse(parameters.isIsInfiniteRowsExists);
         assertFalse(parameters.isPartitionArgumentIndexExists);
+        assertFalse(parameters.isIsRowSetExists);
     }
 
     @Test

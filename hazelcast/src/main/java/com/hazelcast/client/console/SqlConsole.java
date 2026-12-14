@@ -190,7 +190,7 @@ public final class SqlConsole {
             activeSqlResult.set(sqlResult);
 
             // if it's a result with an update count, just print it
-            if (sqlResult.updateCount() != -1) {
+            if (!sqlResult.isRowSet()) {
                 String message = new AttributedStringBuilder()
                         .style(AttributedStyle.BOLD.foreground(PRIMARY_COLOR))
                         .append("OK")
