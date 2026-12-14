@@ -93,6 +93,14 @@ public class ClusterStateManager {
         return stateLock.isLocked() ? ClusterState.IN_TRANSITION : state;
     }
 
+    /**
+     * Returns the cluster state. While a state change is in progress, returns the state before
+     * the change, where {@link #getState()} returns {@link ClusterState#IN_TRANSITION}.
+     */
+    ClusterState getStateIgnoringLock() {
+        return state;
+    }
+
     public Version getClusterVersion() {
         // if version is locked we still operate using the "old" version, so we return this one
         return clusterVersion;

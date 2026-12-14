@@ -16,11 +16,8 @@
 
 package com.hazelcast.test.starter;
 
-import static com.hazelcast.internal.util.ExceptionUtil.rethrow;
-import static com.hazelcast.internal.util.Preconditions.checkState;
-import static com.hazelcast.internal.util.StringUtil.isNullOrEmpty;
-import static com.hazelcast.internal.util.Memoizers.memoizeConcurrent;
-
+import com.hazelcast.internal.tpcengine.util.OS;
+import com.hazelcast.internal.util.concurrent.ConcurrentMemoizingSupplier;
 import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.io.IOUtils;
 import org.apache.maven.repository.internal.MavenRepositorySystemUtils;
@@ -31,9 +28,6 @@ import org.eclipse.aether.internal.impl.SimpleLocalRepositoryManagerFactory;
 import org.eclipse.aether.repository.LocalRepository;
 import org.eclipse.aether.repository.LocalRepositoryManager;
 import org.eclipse.aether.repository.NoLocalRepositoryManagerException;
-
-import com.hazelcast.internal.tpcengine.util.OS;
-import com.hazelcast.internal.util.concurrent.ConcurrentMemoizingSupplier;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -47,6 +41,11 @@ import java.text.MessageFormat;
 import java.util.Collections;
 import java.util.List;
 import java.util.stream.Stream;
+
+import static com.hazelcast.internal.util.ExceptionUtil.rethrow;
+import static com.hazelcast.internal.util.Memoizers.memoizeConcurrent;
+import static com.hazelcast.internal.util.Preconditions.checkState;
+import static com.hazelcast.internal.util.StringUtil.isNullOrEmpty;
 
 public class MavenInterface {
     /** The path to the {@code mvn} executable */
@@ -74,12 +73,13 @@ public class MavenInterface {
     static {
         try {
             final DefaultLocalRepositoryProvider repositoryProvider = new DefaultLocalRepositoryProvider(
-                    Collections.singleton(new SimpleLocalRepositoryManagerFactory(new DefaultLocalPathComposer())));
+                Collections.singletonMap(MavenInterface.class.getName(),
+                                         new SimpleLocalRepositoryManagerFactory(new DefaultLocalPathComposer())));
 
             MAVEN_REPOSITORY = Paths.get(evaluateExpression("settings.localRepository"));
 
             if (Files.exists(MAVEN_REPOSITORY)) {
-                final LocalRepository localRepo = new LocalRepository(MAVEN_REPOSITORY.toFile());
+                final LocalRepository localRepo = new LocalRepository(MAVEN_REPOSITORY);
                 REPOSITORY_MANAGER = repositoryProvider.newLocalRepositoryManager(MavenRepositorySystemUtils.newSession(),
                         localRepo);
             } else {
@@ -170,15 +170,19 @@ public class MavenInterface {
                 new ProcessBuilder(MVN.get(), "help:evaluate", "--quiet", "-Dexpression=" + expression, "-DforceStdout", "--raw-streams");
         configureMavenEnvironment(processBuilder);
 
-        try (InputStream stream = processBuilder.start()
-                .getInputStream()) {
-            List<String> output = IOUtils.readLines(stream, StandardCharsets.UTF_8);
+        try {
+            Process process = processBuilder.start();
 
-            if (output.size() == 1) {
-                return output.get(0);
-            } else {
-                throw new IOException("Maven expression (\"%s\") returned unexpected response:%n%s".formatted(expression,
-                        String.join(System.lineSeparator(), output)));
+            try (InputStream inputStream = process.getInputStream(); InputStream errorStream = process.getErrorStream()) {
+                List<String> output = IOUtils.readLines(inputStream, StandardCharsets.UTF_8);
+
+                if (output.size() == 1) {
+                    return output.get(0);
+                } else {
+                    throw new IOException("Maven expression (\"%s\") returned unexpected response:%n%s%n%s".formatted(
+                            expression, String.join(System.lineSeparator(), output),
+                            String.join(System.lineSeparator(), IOUtils.readLines(errorStream, StandardCharsets.UTF_8))));
+                }
             }
         } catch (IOException e) {
             throw rethrow(e);

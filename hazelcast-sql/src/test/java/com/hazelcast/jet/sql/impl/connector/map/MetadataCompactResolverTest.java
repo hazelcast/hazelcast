@@ -23,6 +23,7 @@ import com.hazelcast.internal.serialization.impl.compact.CompactTestUtil;
 import com.hazelcast.internal.serialization.impl.compact.FieldDescriptor;
 import com.hazelcast.internal.serialization.impl.compact.SchemaWriter;
 import com.hazelcast.jet.sql.impl.connector.keyvalue.KvMetadata;
+import com.hazelcast.jet.sql.impl.connector.keyvalue.MetadataCompactResolver;
 import com.hazelcast.jet.sql.impl.inject.CompactUpsertTargetDescriptor;
 import com.hazelcast.nio.serialization.FieldKind;
 import com.hazelcast.sql.impl.QueryException;
@@ -43,7 +44,7 @@ import java.util.stream.Stream;
 
 import static com.hazelcast.jet.sql.impl.connector.SqlConnector.OPTION_KEY_COMPACT_TYPE_NAME;
 import static com.hazelcast.jet.sql.impl.connector.SqlConnector.OPTION_VALUE_COMPACT_TYPE_NAME;
-import static com.hazelcast.jet.sql.impl.connector.map.MetadataCompactResolver.INSTANCE;
+import static com.hazelcast.jet.sql.impl.connector.keyvalue.MetadataCompactResolver.INSTANCE;
 import static java.util.Collections.emptyList;
 import static java.util.Collections.emptyMap;
 import static java.util.stream.Collectors.toList;

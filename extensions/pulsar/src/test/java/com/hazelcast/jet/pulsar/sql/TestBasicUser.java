@@ -1,0 +1,78 @@
+/*
+ * Copyright 2026 Hazelcast Inc.
+ *
+ * Licensed under the Hazelcast Community License (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://hazelcast.com/hazelcast-community-license
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package com.hazelcast.jet.pulsar.sql;
+
+import java.io.Serializable;
+import java.util.Objects;
+
+public class TestBasicUser implements Serializable {
+    private int id;
+    private String name;
+    private Integer favoriteNumber;
+
+    public TestBasicUser() { }
+
+    public TestBasicUser(int id, String name, Integer favoriteNumber) {
+        this.id = id;
+        this.name = name;
+        this.favoriteNumber = favoriteNumber;
+    }
+
+    public int getId() {
+        return id;
+    }
+
+    public void setId(int id) {
+        this.id = id;
+    }
+
+    public String getName() {
+        return name;
+    }
+
+    public void setName(String name) {
+        this.name = name;
+    }
+
+    public Integer getFavoriteNumber() {
+        return favoriteNumber;
+    }
+
+    public void setFavoriteNumber(Integer favoriteNumber) {
+        this.favoriteNumber = favoriteNumber;
+    }
+
+    @Override
+    public boolean equals(Object o) {
+        if (!(o instanceof TestBasicUser testUser)) {
+            return false;
+        }
+        return id == testUser.id && Objects.equals(name, testUser.name)
+                   && Objects.equals(favoriteNumber, testUser.favoriteNumber);
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(id, name, favoriteNumber);
+    }
+
+    @Override
+    public String toString() {
+        return "TestUser{" + "id=" + id + ", name='" + name + '\'' + ", favoriteNumber=" + favoriteNumber
+                   + '}';
+    }
+}

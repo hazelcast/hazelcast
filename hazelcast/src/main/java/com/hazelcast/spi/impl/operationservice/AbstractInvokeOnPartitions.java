@@ -26,6 +26,7 @@ import com.hazelcast.spi.impl.operationservice.impl.operations.PartitionAwareOpe
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
+import java.util.function.BiConsumer;
 
 import static com.hazelcast.spi.impl.operationservice.impl.operations.PartitionAwareFactoryAccessor.extractPartitionAware;
 
@@ -78,6 +79,26 @@ public abstract class AbstractInvokeOnPartitions {
         if (Thread.currentThread() instanceof PartitionOperationThread) {
             throw new IllegalThreadStateException(Thread.currentThread() + " cannot make invocation on multiple partitions!");
         }
+    }
+
+    /**
+     * Runs {@code callback} on the internal async executor when {@code invocation} completes.
+     * If the callback throws or cannot be scheduled, {@link #future} completes exceptionally.
+     */
+    protected void handleAsync(CompletableFuture<?> invocation, BiConsumer<Object, Throwable> callback) {
+        invocation.handleAsync((response, throwable) -> {
+            try {
+                callback.accept(response, throwable);
+            } catch (Throwable t) {
+                logger.warning(t);
+                future.completeExceptionally(t);
+            }
+            return null;
+        }, internalAsyncExecutor).exceptionally(rejection -> {
+            // the executor rejected the callback, e.g. during shutdown
+            future.completeExceptionally(rejection);
+            return null;
+        });
     }
 
     protected Operation createOperation(int partitionId) {

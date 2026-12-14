@@ -16,12 +16,17 @@
 
 package com.hazelcast.jet.sql.impl.inject;
 
+import com.hazelcast.internal.serialization.InternalSerializationService;
+import com.hazelcast.internal.serialization.impl.DefaultSerializationServiceBuilder;
+import com.hazelcast.sql.impl.expression.RowValue;
 import com.hazelcast.sql.impl.type.QueryDataType;
 import junitparams.JUnitParamsRunner;
 import junitparams.Parameters;
 import org.apache.avro.Schema;
 import org.apache.avro.SchemaBuilder;
 import org.apache.avro.generic.GenericRecordBuilder;
+import org.junit.After;
+import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 
@@ -30,13 +35,26 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.OffsetDateTime;
+import java.util.List;
 
 import static com.hazelcast.jet.sql.impl.connector.keyvalue.KvMetadataAvroResolver.Schemas.OBJECT_SCHEMA;
 import static java.time.ZoneOffset.UTC;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @RunWith(JUnitParamsRunner.class)
 public class AvroUpsertTargetTest {
+    private InternalSerializationService serializationService;
+
+    @Before
+    public void setup() {
+        serializationService = new DefaultSerializationServiceBuilder().build();
+    }
+
+    @After
+    public void teardown() {
+        serializationService.dispose();
+    }
 
     @Test
     public void test_set() {
@@ -58,7 +76,7 @@ public class AvroUpsertTargetTest {
                 .optionalString("timestampTz")
                 .endRecord();
 
-        UpsertTarget target = new AvroUpsertTarget(schema);
+        UpsertTarget target = new AvroUpsertTarget(schema, serializationService);
         UpsertInjector nullInjector = target.createInjector("null", QueryDataType.OBJECT);
         UpsertInjector stringInjector = target.createInjector("string", QueryDataType.VARCHAR);
         UpsertInjector booleanInjector = target.createInjector("boolean", QueryDataType.BOOLEAN);
@@ -137,7 +155,7 @@ public class AvroUpsertTargetTest {
         Schema schema = SchemaBuilder.record("name").fields()
                 .name("object").type(OBJECT_SCHEMA).withDefault(null)
                 .endRecord();
-        UpsertTarget target = new AvroUpsertTarget(schema);
+        UpsertTarget target = new AvroUpsertTarget(schema, serializationService);
         UpsertInjector injector = target.createInjector("object", QueryDataType.OBJECT);
 
         target.init();
@@ -145,5 +163,94 @@ public class AvroUpsertTargetTest {
         Object record = target.conclude();
 
         assertThat(record).isEqualTo(new GenericRecordBuilder(schema).set("object", expected).build());
+    }
+
+    @Test
+    @Parameters(method = "nestedValues")
+    public void writesNestedRecords(Object value) {
+        Schema leafSchema = SchemaBuilder.record("leaf").fields().optionalString("label").endRecord();
+        Schema nestedSchema = SchemaBuilder.record("nested").fields()
+                .optionalInt("number")
+                .name("leaf").type().unionOf().nullType().and().type(leafSchema).endUnion().nullDefault()
+                .endRecord();
+        Schema schema = SchemaBuilder.record("root").fields()
+                .name("nested").type().unionOf().nullType().and().type(nestedSchema).endUnion().nullDefault()
+                .endRecord();
+        QueryDataType leafType = new QueryDataType("leaf");
+        leafType.addField("label", QueryDataType.VARCHAR);
+        leafType.finalizeFields();
+        QueryDataType nestedType = new QueryDataType("nested");
+        // SQL field order deliberately differs from the Avro schema.
+        nestedType.addField("leaf", leafType);
+        nestedType.addField("number", QueryDataType.INT);
+        nestedType.finalizeFields();
+        UpsertTarget target = new AvroUpsertTarget(schema, serializationService);
+        UpsertInjector injector = target.createInjector("nested", nestedType);
+
+        target.init();
+        injector.set(value);
+
+        Object expected = value == null ? null : new GenericRecordBuilder(nestedSchema)
+                .set("number", 12)
+                .set("leaf", new GenericRecordBuilder(leafSchema).set("label", "Mary").build())
+                .build();
+        assertThat(target.conclude()).isEqualTo(new GenericRecordBuilder(schema).set("nested", expected).build());
+
+        // Reusing an injector must also preserve a null nested record.
+        target.init();
+        injector.set(new NestedRecord(null, 12));
+        assertThat(target.conclude()).isEqualTo(new GenericRecordBuilder(schema)
+                .set("nested", new GenericRecordBuilder(nestedSchema).set("number", 12).set("leaf", null).build())
+                .build());
+    }
+
+    @SuppressWarnings("unused")
+    private Object[] nestedValues() {
+        Schema leafSchema = SchemaBuilder.record("sourceLeaf").fields().requiredString("label").endRecord();
+        Schema nestedSchema = SchemaBuilder.record("sourceNested").fields()
+                .name("leaf").type(leafSchema).noDefault().requiredInt("number").endRecord();
+        return new Object[]{
+                new Object[]{null},
+                new Object[]{new RowValue(List.of(new RowValue(List.of("Mary")), 12))},
+                new Object[]{new NestedRecord(new LeafRecord("Mary"), 12)},
+                new Object[]{new NestedPojo(new LeafRecord("Mary"), 12)},
+                new Object[]{new GenericRecordBuilder(nestedSchema)
+                        .set("number", 12)
+                        .set("leaf", new GenericRecordBuilder(leafSchema).set("label", "Mary").build()).build()}
+        };
+    }
+
+    @Test
+    public void reportsMissingNestedField() {
+        Schema nestedSchema = SchemaBuilder.record("nested").fields().requiredInt("number").endRecord();
+        Schema schema = SchemaBuilder.record("root").fields().name("nested").type(nestedSchema).noDefault().endRecord();
+        QueryDataType type = new QueryDataType("nested");
+        type.addField("number", QueryDataType.INT);
+        type.finalizeFields();
+        UpsertTarget target = new AvroUpsertTarget(schema, serializationService);
+        UpsertInjector injector = target.createInjector("nested", type);
+        target.init();
+
+        assertThatThrownBy(() -> injector.set(new LeafRecord("Mary")))
+                .hasMessageContaining("Failed to extract field 'number'")
+                .hasMessageContaining(LeafRecord.class.getName());
+    }
+
+    public record LeafRecord(String label) { }
+
+    public record NestedRecord(LeafRecord leaf, Integer number) { }
+
+    public static final class NestedPojo {
+        public final LeafRecord leaf;
+        private final int number;
+
+        public NestedPojo(LeafRecord leaf, int number) {
+            this.leaf = leaf;
+            this.number = number;
+        }
+
+        public int getNumber() {
+            return number;
+        }
     }
 }

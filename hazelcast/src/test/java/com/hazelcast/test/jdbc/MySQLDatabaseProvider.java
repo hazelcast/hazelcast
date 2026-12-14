@@ -64,6 +64,8 @@ public class MySQLDatabaseProvider extends JdbcDatabaseProvider<MySQLContainer<?
     @SuppressWarnings("resource")
     public static MySQLContainer<?> createContainer() {
         return new MySQLContainer<>(TEST_MYSQL_IMAGE)
+                // the default testcontainers my.cnf sets innodb_log_file_size, which stops MySQL 9.x at startup
+                .withConfigurationOverride("mysql-conf")
                 .withTmpFs(Map.of(
                         "/var/lib/mysql/", "rw",
                         "/tmp/", "rw"

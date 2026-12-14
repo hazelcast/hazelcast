@@ -45,16 +45,11 @@ public class TaskBatch {
     }
 
     /**
-     * Gets the next task to execute.
+     * Gets the next partition to create a task for.
      *
-     * @return the task to execute, or null if the batch is complete.
+     * @return the partition ID, or -1 if the batch is complete.
      */
-    public Object next() {
-        int partitionId = nextPartitionId();
-        return partitionId == -1 ? null : taskFactory.create(partitionId);
-    }
-
-    private int nextPartitionId() {
+    int nextPartitionId() {
         for (; ; ) {
             int partitionId = partitions.nextSetBit(nextPartitionId);
             if (partitionId == -1) {
