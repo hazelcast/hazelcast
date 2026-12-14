@@ -180,17 +180,23 @@ public final class JVMUtil {
     }
 
     /**
-     * Estimates the reference by comparing the address offset of two fields.
+     * Estimates the reference size by comparing the offsets of two reference fields.
+     *
      * <p>
-     * When running with CompressedOops on a 64-bit platform,
-     * the address size reported by Unsafe is going to be 8,
-     * while in reality it is equal to 4 bytes. As such,
-     * we can't rely on Unsafe to get a real reference size when CompressedOops is enabled.
-     * To get around this, we have to do a simple experiment: have a class with 2 references.
-     * The difference between address offsets is the reference size in bytes.
+     * {@code Unsafe.addressSize()} reports native pointer size, not the size of
+     * references stored in the heap. On a 64-bit JVM with compressed oops, native
+     * pointers remain 8 bytes while object references occupy 4-byte slots.
+     * Therefore, {@code Unsafe.addressSize()} cannot determine the size of heap
+     * references when compressed oops is enabled.
+     *
      * <p>
-     * It is not bullet-proof, it assumes a certain object layout, but this happens
-     * to work for all JVMs tested.
+     * We estimate the reference-slot size by comparing the offsets of two
+     * reference fields in a probe class. Their offset difference is used as
+     * the reference-field spacing.
+     *
+     * <p>
+     * This is a heuristic that assumes a particular object layout, but it has
+     * worked on the JVMs tested.
      */
     @SuppressWarnings({"unused", "checkstyle:visibilitymodifier"})
     private static final class ReferenceSizeEstimator {
