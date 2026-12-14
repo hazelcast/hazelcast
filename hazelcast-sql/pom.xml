@@ -598,7 +598,7 @@
             <artifactId>hazelcast</artifactId>
             <version>${project.parent.version}</version>
             <scope>test</scope>
-            <classifier>tests</classifier>
+            <type>test-jar</type>
         </dependency>
         <!-- It's also Calcite's dependency, that's why it's compile scope. Here we force our, converged, version -->
         <dependency>
@@ -667,7 +667,7 @@
             <groupId>com.hazelcast.jet</groupId>
             <artifactId>hazelcast-jet-kafka</artifactId>
             <version>${project.parent.version}</version>
-            <classifier>tests</classifier>
+            <type>test-jar</type>
             <scope>test</scope>
         </dependency>
         <dependency>
