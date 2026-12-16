@@ -49,7 +49,6 @@ import org.junit.runners.Parameterized;
 import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.BiPredicate;
@@ -70,13 +69,16 @@ import static java.util.Collections.singletonList;
 @Category({QuickTest.class, ParallelJVMTest.class})
 public class MapIndexScanPTest extends SimpleTestInClusterSupport {
 
-    @Parameterized.Parameters(name = "count:{0}")
-    public static Collection<Integer> parameters() {
-        return asList(1_000, 50_000);
+    @Parameterized.Parameters(name = "count:{0} requiresSort:{1}")
+    public static List<Object[]> parameters() {
+        return cartesianProduct(asList(1_000, 50_000), asList(true, false));
     }
 
     @Parameterized.Parameter()
     public int count;
+
+    @Parameterized.Parameter(1)
+    public boolean requiresSort;
 
     private IMap<Integer, Person> map;
 
@@ -95,6 +97,12 @@ public class MapIndexScanPTest extends SimpleTestInClusterSupport {
                 }
                 return true;
             };
+
+    private BiPredicate<List<?>, List<?>> getOutputChecker() {
+        // This test is executed on single member, so the results are always ordered
+        // Also SAME_ITEMS_ANY_ORDER is much slower.
+        return LENIENT_SAME_ITEMS_IN_ORDER;
+    }
 
     @BeforeClass
     public static void beforeClass() {
@@ -125,7 +133,7 @@ public class MapIndexScanPTest extends SimpleTestInClusterSupport {
                 .verifyProcessor(adaptSupplier(MapIndexScanP.readMapIndexSupplier(metadata)))
                 .hazelcastInstance(instance())
                 .jobConfig(new JobConfig().setArgument(SQL_ARGUMENTS_KEY_NAME, emptyList()))
-                .outputChecker(LENIENT_SAME_ITEMS_IN_ORDER)
+                .outputChecker(getOutputChecker())
                 .disableSnapshots()
                 .disableProgressAssertion()
                 .expectOutput(expected);
@@ -148,7 +156,7 @@ public class MapIndexScanPTest extends SimpleTestInClusterSupport {
                 .verifyProcessor(adaptSupplier(MapIndexScanP.readMapIndexSupplier(metadata)))
                 .hazelcastInstance(instance())
                 .jobConfig(new JobConfig().setArgument(SQL_ARGUMENTS_KEY_NAME, emptyList()))
-                .outputChecker(LENIENT_SAME_ITEMS_IN_ORDER)
+                .outputChecker(getOutputChecker())
                 .disableSnapshots()
                 .disableProgressAssertion()
                 .expectOutput(expected);
@@ -171,7 +179,7 @@ public class MapIndexScanPTest extends SimpleTestInClusterSupport {
                 .verifyProcessor(adaptSupplier(MapIndexScanP.readMapIndexSupplier(metadata)))
                 .hazelcastInstance(instance())
                 .jobConfig(new JobConfig().setArgument(SQL_ARGUMENTS_KEY_NAME, emptyList()))
-                .outputChecker(LENIENT_SAME_ITEMS_IN_ORDER)
+                .outputChecker(getOutputChecker())
                 .disableSnapshots()
                 .disableProgressAssertion()
                 .expectOutput(expected);
@@ -197,7 +205,7 @@ public class MapIndexScanPTest extends SimpleTestInClusterSupport {
                 .verifyProcessor(adaptSupplier(MapIndexScanP.readMapIndexSupplier(metadata)))
                 .hazelcastInstance(instance())
                 .jobConfig(new JobConfig().setArgument(SQL_ARGUMENTS_KEY_NAME, emptyList()))
-                .outputChecker(LENIENT_SAME_ITEMS_IN_ORDER)
+                .outputChecker(getOutputChecker())
                 .disableSnapshots()
                 .disableProgressAssertion()
                 .expectOutput(expected);
@@ -229,7 +237,7 @@ public class MapIndexScanPTest extends SimpleTestInClusterSupport {
                 .verifyProcessor(adaptSupplier(MapIndexScanP.readMapIndexSupplier(metadata)))
                 .hazelcastInstance(instance())
                 .jobConfig(new JobConfig().setArgument(SQL_ARGUMENTS_KEY_NAME, emptyList()))
-                .outputChecker(LENIENT_SAME_ITEMS_IN_ORDER)
+                .outputChecker(getOutputChecker())
                 .disableSnapshots()
                 .disableProgressAssertion()
                 .expectOutput(expected);
@@ -255,7 +263,7 @@ public class MapIndexScanPTest extends SimpleTestInClusterSupport {
                 .verifyProcessor(adaptSupplier(MapIndexScanP.readMapIndexSupplier(metadata)))
                 .hazelcastInstance(instance())
                 .jobConfig(new JobConfig().setArgument(SQL_ARGUMENTS_KEY_NAME, emptyList()))
-                .outputChecker(LENIENT_SAME_ITEMS_IN_ORDER)
+                .outputChecker(getOutputChecker())
                 .disableSnapshots()
                 .disableProgressAssertion()
                 .expectOutput(expected);
@@ -282,7 +290,8 @@ public class MapIndexScanPTest extends SimpleTestInClusterSupport {
                 asList(create(0, INT), create(1, VARCHAR), create(2, INT)),
                 reminderFilter,
                 fieldIndex == -1 ? null : comparisonFn(singletonList(new FieldCollation(new RelFieldCollation(fieldIndex)))),
-                descending
+                descending,
+                requiresSort
         );
     }
 

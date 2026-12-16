@@ -38,6 +38,7 @@ import com.hazelcast.map.impl.proxy.MapProxyImpl;
 import com.hazelcast.nio.ObjectDataInput;
 import com.hazelcast.nio.ObjectDataOutput;
 import com.hazelcast.nio.serialization.DataSerializable;
+import com.hazelcast.query.impl.InternalIndex;
 import com.hazelcast.query.impl.QueryableEntry;
 import com.hazelcast.query.impl.getters.Extractors;
 import com.hazelcast.security.permission.MapPermission;
@@ -112,6 +113,7 @@ public final class MapIndexScanP extends AbstractProcessor {
     private MapScanRow row;
     private JetSqlRow pendingItem;
     private boolean isIndexSorted;
+    private boolean requiresSort;
 
     private MapIndexScanP(@Nonnull MapIndexScanMetadata indexScanMetadata) {
         this.metadata = indexScanMetadata;
@@ -124,8 +126,10 @@ public final class MapIndexScanP extends AbstractProcessor {
         reader = new LocalMapIndexReader(hazelcastInstance, evalContext.getSerializationService(), metadata);
 
         MapContainer mapContainer = QueryUtils.getMapContainer(hazelcastInstance.getMap(metadata.getMapName()));
-        boolean compositeIndex = MapFetchIndexOperation.getInternalIndex(mapContainer,
-                        metadata.getMapName(), metadata.getIndexName()).isComposite();
+        InternalIndex internalIndex = MapFetchIndexOperation.getInternalIndex(mapContainer,
+                metadata.getMapName(), metadata.getIndexName());
+        boolean compositeIndex = internalIndex.isComposite();
+        isIndexSorted = internalIndex.isOrdered();
 
         int[] memberPartitions = context.processorPartitions();
         IndexIterationPointer[] pointers = indexFilterToPointers(metadata.getFilter(), compositeIndex,
@@ -146,7 +150,7 @@ public final class MapIndexScanP extends AbstractProcessor {
                         .build(),
                 evalContext.getSerializationService()
         );
-        isIndexSorted = metadata.getComparator() != null;
+        requiresSort = metadata.requiresSort();
     }
 
     @Override
@@ -191,10 +195,20 @@ public final class MapIndexScanP extends AbstractProcessor {
                         splits.remove(i--);
                         continue;
                     }
-                    // waiting for more rows from this split
-                    return false;
+                    if (requiresSort) {
+                        // waiting for more rows from this split
+                        return false;
+                    } else {
+                        // check other splits
+                        continue;
+                    }
                 }
+
+                // Find element to emit according to ordering if sorting is required.
+                // Otherwise, emit any available element but still peek all splits to read them in parallel
+                // Note that here split.currentRow != null
                 if (extremeIndex < 0
+                        || !requiresSort
                         || metadata.getComparator().compare(split.currentRow, splits.get(extremeIndex).currentRow) < 0) {
                     extremeIndex = i;
                     extreme = split.currentRow;
@@ -202,8 +216,12 @@ public final class MapIndexScanP extends AbstractProcessor {
             }
 
             if (extremeIndex < 0) {
-                assert splits.isEmpty();
-                return true;
+                // If sort is required this can happen only at the end of query.
+                // If sort is not required, extremeIndex < 0 means:
+                // - query is finished
+                // - neither of the splits is ready
+                assert !requiresSort || splits.isEmpty();
+                return splits.isEmpty();
             }
 
             pendingItem = extreme;

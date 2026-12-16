@@ -321,7 +321,8 @@ public class IMapSqlConnector implements SqlConnector {
                 context.convertProjection(projection),
                 context.convertFilter(remainingFilter),
                 comparator,
-                descending
+                descending,
+                requiresSort
         );
 
         Vertex scanner = context.getDag().newUniqueVertex(
