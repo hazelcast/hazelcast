@@ -16,13 +16,18 @@
 
 package com.hazelcast.internal.serialization.impl;
 
+import com.hazelcast.internal.memory.impl.MemoryCompareUtil;
 import com.hazelcast.internal.nio.Bits;
 import com.hazelcast.internal.serialization.Data;
 import com.hazelcast.internal.util.HashUtil;
 
 import java.util.Arrays;
 
+import static com.hazelcast.internal.memory.GlobalMemoryAccessorRegistry.MEM_AVAILABLE;
 import static com.hazelcast.internal.memory.HeapMemoryAccessor.ARRAY_BYTE_BASE_OFFSET;
+import static com.hazelcast.internal.memory.impl.MemoryCompareUtil.UNALIGNED_ACCESS_ALLOWED;
+import static com.hazelcast.internal.memory.impl.MemoryCompareUtil.arrayEqualsReverse;
+import static com.hazelcast.internal.serialization.impl.SerializationConstants.CONSTANT_TYPE_NULL;
 import static com.hazelcast.internal.util.JVMUtil.OBJECT_HEADER_SIZE;
 import static com.hazelcast.internal.util.JVMUtil.REFERENCE_COST_IN_BYTES;
 
@@ -38,8 +43,10 @@ public class HeapData implements Data {
     public static final int HEAP_DATA_OVERHEAD = DATA_OFFSET;
 
     // fallback value assumes 8 or 12B object header and 4B length
-   private static final int ARRAY_HEADER_SIZE_IN_BYTES = ARRAY_BYTE_BASE_OFFSET > 0
-            ? ARRAY_BYTE_BASE_OFFSET : OBJECT_HEADER_SIZE + 4;
+    private static final int ARRAY_HEADER_SIZE_IN_BYTES = ARRAY_BYTE_BASE_OFFSET > 0
+             ? ARRAY_BYTE_BASE_OFFSET : OBJECT_HEADER_SIZE + 4;
+
+    private static final HashUtil.LoadStrategy<byte[]> BYTE_ARRAY_LOADER = new HashUtil.WideByteArrayLoadStrategy();
 
     protected byte[] payload;
 
@@ -93,7 +100,7 @@ public class HeapData implements Data {
     @Override
     public int getType() {
         if (totalSize() == 0) {
-            return SerializationConstants.CONSTANT_TYPE_NULL;
+            return CONSTANT_TYPE_NULL;
         }
         return Bits.readIntB(payload, TYPE_OFFSET);
     }
@@ -110,44 +117,50 @@ public class HeapData implements Data {
         if (this == o) {
             return true;
         }
-        if (o == null) {
-            return false;
-        }
-        if (!(o instanceof Data)) {
+        if (!(o instanceof Data data)) {
             return false;
         }
 
-        Data data = (Data) o;
-        if (getType() != data.getType()) {
-            return false;
-        }
-
-        final int dataSize = dataSize();
-        if (dataSize != data.dataSize()) {
-            return false;
-        }
-
-        return dataSize == 0 || equals(this.payload, data.toByteArray());
+        return equals(this, data);
     }
 
-    // Same as Arrays.equals(byte[] a, byte[] a2) but loop order is reversed.
-    private static boolean equals(byte[] data1, byte[] data2) {
-        if (data1 == data2) {
-            return true;
-        }
-        if (data1 == null || data2 == null) {
-            return false;
-        }
-        final int length = data1.length;
-        if (data2.length != length) {
-            return false;
-        }
-        for (int i = length - 1; i >= DATA_OFFSET; i--) {
-            if (data1[i] != data2[i]) {
-                return false;
+    private static boolean equals(HeapData data1, Data data2) {
+        int totalSize1 = data1.totalSize();
+        int totalSize2 = data2.totalSize();
+
+        if (totalSize1 == 0) {
+            // LHS is "short null"
+            // should be equal to short and canonical null
+            if (data2 instanceof HeapData heapData2) {
+                return totalSize2 == 0 || (totalSize2 == HEAP_DATA_OVERHEAD && heapData2.isNullType());
+            } else {
+                return totalSize2 == 0 || (totalSize2 == HEAP_DATA_OVERHEAD && data2.getType() == CONSTANT_TYPE_NULL);
             }
         }
-        return true;
+        if (totalSize2 == 0) {
+            // RHS is "short null"
+            // LHS may be canonical or non-canonical null, but cannot be short null
+            return totalSize1 == HEAP_DATA_OVERHEAD && data1.isNullType();
+        }
+
+        if (totalSize1 != totalSize2) {
+            return false;
+        }
+
+        // Note: if data2 represents off-heap data this implementation is inefficient,
+        // comparison order should be reversed or dedicated off-heap comparison method used.
+        return equals(data1.payload, data2.toByteArray(), totalSize1);
+    }
+
+    private static boolean equals(byte[] data1, byte[] data2, int length) {
+        if (MEM_AVAILABLE && UNALIGNED_ACCESS_ALLOWED) {
+            return MemoryCompareUtil.memEquals(
+                    BYTE_ARRAY_LOADER, data1, TYPE_OFFSET,
+                    BYTE_ARRAY_LOADER, data2, TYPE_OFFSET,
+                    // include type in comparison
+                    length - TYPE_OFFSET);
+        }
+        return arrayEqualsReverse(data1, data2, TYPE_OFFSET, length - TYPE_OFFSET);
     }
 
     @Override
@@ -173,6 +186,20 @@ public class HeapData implements Data {
     @Override
     public boolean isCompact() {
         return SerializationConstants.TYPE_COMPACT == getType();
+    }
+
+    private boolean isNullType() {
+        assert payload.length >= HeapData.HEAP_DATA_OVERHEAD : "data is too short";
+
+        // assumes that CONSTANT_TYPE_NULL is 0 which is the same regardless of endianness
+        if (MEM_AVAILABLE) {
+            return CONSTANT_TYPE_NULL == BYTE_ARRAY_LOADER.getInt(payload, HeapData.TYPE_OFFSET);
+        } else {
+            return payload[TYPE_OFFSET] == 0
+                    && payload[TYPE_OFFSET + 1] == 0
+                    && payload[TYPE_OFFSET + 2] == 0
+                    && payload[TYPE_OFFSET + 3] == 0;
+        }
     }
 
     @Override
