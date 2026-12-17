@@ -27,6 +27,7 @@ import com.hazelcast.internal.serialization.InternalSerializationService;
 import com.hazelcast.internal.serialization.impl.ExtraReflectiveCompactSerializationRestrictions;
 import com.hazelcast.internal.serialization.impl.HeapData;
 import com.hazelcast.internal.serialization.impl.SerializationConstants;
+import com.hazelcast.nio.serialization.DataSerializable;
 import com.hazelcast.nio.serialization.HazelcastSerializationException;
 import com.hazelcast.test.Accessors;
 import org.assertj.core.api.ThrowableAssert;
@@ -35,6 +36,7 @@ import org.junit.Test;
 import org.junit.runners.Parameterized.Parameter;
 
 import java.io.IOException;
+import java.io.Serializable;
 import java.nio.ByteOrder;
 import java.util.concurrent.Callable;
 
@@ -57,6 +59,14 @@ public abstract class AbstractReflectiveSerializationRestrictionTest {
     }
 
     protected abstract boolean isSuccessExpected();
+
+    /**
+     * Checks if additional conditions are met that allow write success when read does not succeed.
+     * For example if the class has another serialization option available.
+     */
+    protected boolean isWriteSuccessExpected() {
+        return underTest instanceof DataSerializable || underTest instanceof Serializable;
+    }
 
     protected Config getConfig() {
         return smallInstanceConfigWithoutJetAndMetrics();
@@ -151,7 +161,7 @@ public abstract class AbstractReflectiveSerializationRestrictionTest {
     }
 
     private void assertReflectiveCompactSerializationWriteOutcome(ThrowableAssert.ThrowingCallable block) {
-        if (isSuccessExpected()) {
+        if (isSuccessExpected() || isWriteSuccessExpected()) {
             assertThatNoException().isThrownBy(block);
         } else {
             assertFailsReflectiveCompactSerialization(block);

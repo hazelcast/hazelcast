@@ -750,26 +750,47 @@ public abstract class AbstractInvocationFuture<V> extends InternalCompletableFut
         return dependents;
     }
 
+    /**
+     * Unblocks each waiter in the chain even if unblocking another throws;
+     * the first failure is rethrown afterwards and later ones are dropped.
+     */
     private void unblockAll(Object waiter, Executor executor) {
+        if (waiter instanceof Thread thread) {
+            unpark(thread);
+            return;
+        }
+        Throwable failure = null;
         while (waiter != null) {
-            if (waiter instanceof Thread thread) {
-                unpark(thread);
-                return;
-            } else if (waiter.getClass() == WaitNode.class) {
-                WaitNode waitNode = (WaitNode) waiter;
-                unblockAll(waitNode.waiter, waitNode.executor);
+            Object current = waiter;
+            Executor currentExecutor = executor;
+            if (waiter instanceof WaitNode waitNode) {
+                current = waitNode.waiter;
+                currentExecutor = waitNode.executor;
                 waiter = waitNode.next;
             } else {
-                unblockOtherNode(waiter, executor);
-                return;
+                waiter = null;
             }
+            try {
+                if (current instanceof Thread thread) {
+                    unpark(thread);
+                } else {
+                    unblockOtherNode(current, currentExecutor);
+                }
+            } catch (Throwable t) {
+                if (failure == null) {
+                    failure = t;
+                }
+            }
+        }
+        if (failure != null) {
+            throw sneakyThrow(failure);
         }
     }
 
     private void unblockAccept(@Nonnull final Consumer<? super V> consumer,
                                @Nonnull Executor executor,
                                @Nonnull InternalCompletableFuture<Void> future) {
-        final Object value = resolve(state);
+        final Object value = resolveForDependent(state);
         if (cascadeException(value, future)) {
             return;
         }
@@ -796,7 +817,7 @@ public abstract class AbstractInvocationFuture<V> extends InternalCompletableFut
         if (!(waiter instanceof Waiter)) {
             return;
         }
-        Object value = resolve(state);
+        Object value = resolveForDependent(state);
         if (waiter instanceof UniWaiter uniWaiter) {
             uniWaiter.execute(executor, value);
         } else if (waiter instanceof BiWaiter biWaiter) {
@@ -834,6 +855,15 @@ public abstract class AbstractInvocationFuture<V> extends InternalCompletableFut
         return value;
     }
 
+    // returns a resolve failure as an ExceptionalResult, so it reaches the dependent instead of escaping to the caller
+    private Object resolveForDependent(Object unresolved) {
+        try {
+            return resolve(unresolved);
+        } catch (Throwable t) {
+            return new ExceptionalResult(t);
+        }
+    }
+
     protected ExceptionalResult toExceptionalResult(Object object) {
         assert object instanceof ExceptionalResult;
         return (ExceptionalResult) object;
@@ -847,7 +877,7 @@ public abstract class AbstractInvocationFuture<V> extends InternalCompletableFut
     protected <U> void unblockApply(@Nonnull final Function<? super V, ? extends U> function,
                                     @Nonnull Executor executor,
                                     @Nonnull InternalCompletableFuture<U> future) {
-        final Object value = resolve(state);
+        final Object value = resolveForDependent(state);
         if (cascadeException(value, future)) {
             return;
         }
@@ -868,7 +898,7 @@ public abstract class AbstractInvocationFuture<V> extends InternalCompletableFut
     protected void unblockRun(@Nonnull final Runnable runnable,
                               @Nonnull Executor executor,
                               @Nonnull CompletableFuture<Void> future) {
-        final Object value = resolve(state);
+        final Object value = resolveForDependent(state);
         if (cascadeException(value, future)) {
             return;
         }
@@ -878,7 +908,7 @@ public abstract class AbstractInvocationFuture<V> extends InternalCompletableFut
     protected <U> void unblockHandle(@Nonnull BiFunction<? super V, Throwable, ? extends U> fn,
                                      @Nonnull Executor executor,
                                      @Nonnull CompletableFuture<U> future) {
-        final Object result = resolve(state);
+        final Object result = resolveForDependent(state);
         V value;
         Throwable throwable;
         if (result instanceof ExceptionalResult exceptionalResult) {
@@ -906,7 +936,7 @@ public abstract class AbstractInvocationFuture<V> extends InternalCompletableFut
     protected void unblockWhenComplete(@Nonnull final BiConsumer<? super V, ? super Throwable> biConsumer,
                                        @Nonnull Executor executor,
                                        @Nonnull CompletableFuture<V> future) {
-        Object result = resolve(state);
+        Object result = resolveForDependent(state);
         V value;
         Throwable throwable;
         if (result instanceof ExceptionalResult exceptionalResult) {
@@ -934,7 +964,7 @@ public abstract class AbstractInvocationFuture<V> extends InternalCompletableFut
 
     private void unblockExceptionally(@Nonnull Function<Throwable, ? extends V> fn,
                                       InternalCompletableFuture<V> future) {
-        Object result = resolve(state);
+        Object result = resolveForDependent(state);
         if (result instanceof ExceptionalResult exceptionalResult) {
             Throwable throwable = exceptionalResult.cause;
             try {
@@ -951,7 +981,7 @@ public abstract class AbstractInvocationFuture<V> extends InternalCompletableFut
     protected <U> void unblockCompose(@Nonnull final Function<? super V, ? extends CompletionStage<U>> function,
                                       @Nonnull Executor executor,
                                       @Nonnull CompletableFuture<U> future) {
-        Object result = resolve(state);
+        Object result = resolveForDependent(state);
         if (cascadeException(result, future)) {
             return;
         }
@@ -981,7 +1011,7 @@ public abstract class AbstractInvocationFuture<V> extends InternalCompletableFut
                                          @Nonnull final BiFunction<? super V, ? super U, ? extends R> function,
                                          @Nonnull Executor executor,
                                          @Nonnull InternalCompletableFuture<R> future) {
-        Object result = resolve(state);
+        Object result = resolveForDependent(state);
         final CompletableFuture<? extends U> otherFuture =
                 (other instanceof CompletableFuture) ? (CompletableFuture<? extends U>) other : other.toCompletableFuture();
 
@@ -1035,7 +1065,7 @@ public abstract class AbstractInvocationFuture<V> extends InternalCompletableFut
                                        @Nonnull final BiConsumer<? super V, ? super U> action,
                                        @Nonnull Executor executor,
                                        @Nonnull InternalCompletableFuture<Void> future) {
-        final Object value = resolve(state);
+        final Object value = resolveForDependent(state);
         // in case this future is completed exceptionally, the result is also exceptionally completed
         // without checking whether otherFuture is completed or not
         if (cascadeException(value, future)) {
@@ -1080,7 +1110,7 @@ public abstract class AbstractInvocationFuture<V> extends InternalCompletableFut
                                      @Nonnull final Runnable action,
                                      @Nonnull Executor executor,
                                      @Nonnull CompletableFuture<Void> future) {
-        Object result = resolve(state);
+        Object result = resolveForDependent(state);
         // in case this future is completed exceptionally, the result is also exceptionally completed
         // without checking whether otherFuture is completed or not
         if (cascadeException(result, future)) {
@@ -1112,7 +1142,7 @@ public abstract class AbstractInvocationFuture<V> extends InternalCompletableFut
     protected <U> void unblockApplyToEither(@Nonnull final Function<? super V, U> action,
                                             @Nonnull Executor executor,
                                             @Nonnull CompletableFuture<U> future) {
-        Object result = resolve(state);
+        Object result = resolveForDependent(state);
         if (cascadeException(result, future)) {
             return;
         }
@@ -1122,7 +1152,7 @@ public abstract class AbstractInvocationFuture<V> extends InternalCompletableFut
     protected void unblockAcceptEither(@Nonnull final Consumer<? super V> action,
                                        @Nonnull Executor executor,
                                        @Nonnull CompletableFuture<Void> future) {
-        Object result = resolve(state);
+        Object result = resolveForDependent(state);
         if (cascadeException(result, future)) {
             return;
         }
@@ -1132,7 +1162,7 @@ public abstract class AbstractInvocationFuture<V> extends InternalCompletableFut
     protected CompletableFuture<Void> unblockRunAfterEither(@Nonnull final Runnable action,
                                                             @Nonnull Executor executor,
                                                             @Nonnull CompletableFuture<Void> future) {
-        Object result = resolve(state);
+        Object result = resolveForDependent(state);
         if (cascadeException(result, future)) {
             return future;
         }

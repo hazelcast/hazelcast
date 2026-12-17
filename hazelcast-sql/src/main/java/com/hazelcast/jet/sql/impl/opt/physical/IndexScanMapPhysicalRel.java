@@ -37,7 +37,6 @@ import org.apache.calcite.plan.RelOptTable;
 import org.apache.calcite.plan.RelTraitSet;
 import org.apache.calcite.rel.RelCollation;
 import org.apache.calcite.rel.RelCollations;
-import org.apache.calcite.rel.RelFieldCollation;
 import org.apache.calcite.rel.RelNode;
 import org.apache.calcite.rel.RelWriter;
 import org.apache.calcite.rel.core.TableScan;
@@ -48,7 +47,6 @@ import org.apache.calcite.rex.RexNode;
 import java.util.List;
 
 import static com.hazelcast.jet.impl.util.Util.toList;
-import static java.util.stream.Collectors.toList;
 
 /**
  * Map index scan operator.
@@ -97,11 +95,8 @@ public class IndexScanMapPhysicalRel extends TableScan implements HazelcastPhysi
             if (relCollation != RelCollations.EMPTY) {
                 collations = FieldCollation.convertCollation(relCollation.getFieldCollations());
             } else {
-                // order is not forced, use default comparator for the index columns
-                collations = index.getFieldOrdinals().stream()
-                        .map(i -> new FieldCollation(i, RelFieldCollation.Direction.ASCENDING,
-                                RelFieldCollation.NullDirection.UNSPECIFIED))
-                        .collect(toList());
+                // index is used for filtering but not for sorting
+                return null;
             }
             return ExpressionUtil.comparisonFn(collations);
         } else {

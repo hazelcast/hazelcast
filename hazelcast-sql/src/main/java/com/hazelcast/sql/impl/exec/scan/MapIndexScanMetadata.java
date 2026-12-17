@@ -49,6 +49,7 @@ public class MapIndexScanMetadata implements IdentifiedDataSerializable {
     protected IndexFilter filter;
     protected ComparatorEx<JetSqlRow> comparator;
     protected boolean descending;
+    private boolean requiresSort;
 
     public MapIndexScanMetadata() {
         // No-op.
@@ -66,7 +67,8 @@ public class MapIndexScanMetadata implements IdentifiedDataSerializable {
             List<Expression<?>> projections,
             Expression<Boolean> remainingFilter,
             ComparatorEx<JetSqlRow> comparator,
-            boolean descending
+            boolean descending,
+            boolean requiresSort
     ) {
         this.mapName = mapName;
         this.indexName = indexName;
@@ -79,6 +81,7 @@ public class MapIndexScanMetadata implements IdentifiedDataSerializable {
         this.filter = filter;
         this.comparator = comparator;
         this.descending = descending;
+        this.requiresSort = requiresSort;
     }
 
     public String getMapName() {
@@ -125,6 +128,10 @@ public class MapIndexScanMetadata implements IdentifiedDataSerializable {
         return descending;
     }
 
+    public boolean requiresSort() {
+        return requiresSort;
+    }
+
     public boolean isCooperative() {
         for (Expression<?> e : projection) {
             if (!e.isCooperative()) {
@@ -163,7 +170,8 @@ public class MapIndexScanMetadata implements IdentifiedDataSerializable {
                 && Objects.equals(remainingFilter, that.remainingFilter)
                 && Objects.equals(filter, that.filter)
                 && Objects.equals(comparator, that.comparator)
-                && descending == that.descending;
+                && descending == that.descending
+                && requiresSort == that.requiresSort;
     }
 
     @Override
@@ -179,7 +187,8 @@ public class MapIndexScanMetadata implements IdentifiedDataSerializable {
                 remainingFilter,
                 filter,
                 comparator,
-                descending
+                descending,
+                requiresSort
         );
     }
 
@@ -196,6 +205,7 @@ public class MapIndexScanMetadata implements IdentifiedDataSerializable {
         out.writeObject(remainingFilter);
         out.writeObject(comparator);
         out.writeBoolean(descending);
+        out.writeBoolean(requiresSort);
     }
 
     @Override
@@ -211,6 +221,7 @@ public class MapIndexScanMetadata implements IdentifiedDataSerializable {
         remainingFilter = in.readObject();
         comparator = in.readObject();
         descending = in.readBoolean();
+        requiresSort = in.readBoolean();
     }
 
     @Override

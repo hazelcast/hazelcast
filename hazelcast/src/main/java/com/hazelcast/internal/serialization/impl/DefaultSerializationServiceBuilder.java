@@ -43,6 +43,8 @@ import com.hazelcast.nio.serialization.PortableFactory;
 import com.hazelcast.nio.serialization.Serializer;
 import com.hazelcast.nio.serialization.SerializerHook;
 import com.hazelcast.partition.PartitioningStrategy;
+import com.hazelcast.query.impl.AbstractIndex;
+import com.hazelcast.query.impl.CompositeValue;
 import com.hazelcast.spi.properties.ClusterProperty;
 import com.hazelcast.spi.properties.HazelcastProperties;
 
@@ -370,7 +372,11 @@ public class DefaultSerializationServiceBuilder implements SerializationServiceB
                 "com.hazelcast.kubernetes.KubernetesConfig$DefaultFileContentsReader",
                 "org.agrona.concurrent.status.AtomicCounter",
                 // https://hazelcast.atlassian.net/browse/CTT-1204
-                DataSourceFromJdbcUrl.class.getName()
+                DataSourceFromJdbcUrl.class.getName(),
+                // https://hazelcast.atlassian.net/jira/browse/CTT-1644
+                AbstractIndex.NULL.getClass().getName(),
+                CompositeValue.POSITIVE_INFINITY.getClass().getName(),
+                CompositeValue.NEGATIVE_INFINITY.getClass().getName()
         );
         return blockList;
     }
