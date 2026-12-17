@@ -94,12 +94,6 @@
           and if yes, then revert changes in KinesisSourcePSupplier from CTT-661. -->
         <aws.sdk2.version>2.60.4</aws.sdk2.version>
         <calcite.version>1.42.0</calcite.version>
-        <!--
-        Calcite 1.35 dependency that has CVE
-        Explicitly upgrade to a version not vulnerable to CVE - https://github.com/advisories/GHSA-gcg6-xv4f-f749
-        Not required with Calcite >=1.37,
-         -->
-        <janino.version>3.1.10</janino.version>
         <debezium.version>3.7.1.Final</debezium.version>
         <!-- When upgrading, consider if manually specified (to address dependency convergence) version of transitive dependency `com.google.errorprone:error_prone_annotations` should be upgraded -->
         <grpc.version>1.80.0</grpc.version>
