@@ -75,6 +75,11 @@ public final class NullQueryCache implements InternalQueryCache {
     }
 
     @Override
+    public void clearPublisherListenerId() {
+
+    }
+
+    @Override
     public UUID getPublisherListenerId() {
         return null;
     }

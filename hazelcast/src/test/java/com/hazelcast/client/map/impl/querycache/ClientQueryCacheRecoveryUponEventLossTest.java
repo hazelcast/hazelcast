@@ -37,6 +37,8 @@ import org.junit.Test;
 import org.junit.experimental.categories.Category;
 import org.junit.runner.RunWith;
 
+import java.util.concurrent.CountDownLatch;
+
 import static com.hazelcast.spi.properties.ClusterProperty.PARTITION_COUNT;
 import static org.junit.Assert.assertEquals;
 
@@ -83,6 +85,50 @@ public class ClientQueryCacheRecoveryUponEventLossTest extends HazelcastTestSupp
         }
 
         assertTrueEventually(() -> assertEquals(9, queryCache.size()));
+    }
+
+    @Test
+    public void testForceConsistencyWithRealGap() {
+        String mapName = randomMapName("map");
+        String queryCacheName = randomMapName("cache");
+        Config config = getConfig();
+
+        config.setProperty(PARTITION_COUNT.getName(), "1");
+        factory.newHazelcastInstance(config);
+
+        QueryCacheConfig queryCacheConfig = new QueryCacheConfig(queryCacheName);
+        queryCacheConfig.setBatchSize(1111);
+        queryCacheConfig.setDelaySeconds(3);
+
+        ClientConfig clientConfig = new ClientConfig();
+        clientConfig.addQueryCacheConfig(mapName, queryCacheConfig);
+
+        HazelcastInstance client = factory.newHazelcastClient(clientConfig);
+
+        IMap<Integer, Integer> map = client.getMap(mapName);
+        ClientMapProxy proxy = (ClientMapProxy) map;
+        QueryCacheContext queryCacheContext = proxy.getQueryCacheContext();
+        queryCacheContext.setSubscriberContext(new TestClientSubscriberContext(queryCacheContext, 3L, 4L));
+
+        CountDownLatch eventLostLatch = new CountDownLatch(1);
+        QueryCache<Integer, Integer> queryCache = map.getQueryCache(queryCacheName, Predicates.sql("this > 20"), true);
+        queryCache.addEntryListener((EventLostListener) event -> {
+            queryCache.tryRecover();
+            eventLostLatch.countDown();
+        }, false);
+
+        int count = 30;
+        for (int i = 0; i < count; i++) {
+            map.put(i, i);
+        }
+
+        assertOpenEventually(eventLostLatch);
+        assertTrueEventually(() -> {
+            assertEquals(9, queryCache.size());
+            for (int i = 21; i < count; i++) {
+                assertEquals(Integer.valueOf(i), queryCache.get(i));
+            }
+        });
     }
 
     private void setTestSequencer(IMap map, int eventCount) {

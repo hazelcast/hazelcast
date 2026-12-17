@@ -130,6 +130,11 @@ abstract class AbstractInternalQueryCache<K, V> implements InternalQueryCache<K,
     }
 
     @Override
+    public void clearPublisherListenerId() {
+        this.publisherListenerId = null;
+    }
+
+    @Override
     public String getCacheId() {
         return cacheId;
     }

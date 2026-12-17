@@ -127,6 +127,10 @@ public class PublisherCreateOperation extends AbstractNamedOperation {
         PublisherContext publisherContext = getPublisherContext();
         AccumulatorInfoSupplier infoSupplier = publisherContext.getAccumulatorInfoSupplier();
         infoSupplier.putIfAbsent(mapName, cacheId, info);
+        AccumulatorInfo registered = infoSupplier.getAccumulatorInfoOrNull(mapName, cacheId);
+        if (registered != null && registered != info) {
+            registered.setPublishable(info.isPublishable());
+        }
     }
 
     private void registerPublisherAccumulator() {

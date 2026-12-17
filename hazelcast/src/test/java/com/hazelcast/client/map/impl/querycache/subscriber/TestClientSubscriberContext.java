@@ -20,6 +20,7 @@ import com.hazelcast.map.impl.querycache.QueryCacheContext;
 import com.hazelcast.map.impl.querycache.accumulator.Accumulator;
 import com.hazelcast.map.impl.querycache.accumulator.AccumulatorInfo;
 import com.hazelcast.map.impl.querycache.event.DefaultQueryCacheEventData;
+import com.hazelcast.map.impl.querycache.event.QueryCacheEventData;
 import com.hazelcast.map.impl.querycache.event.sequence.Sequenced;
 import com.hazelcast.map.impl.querycache.subscriber.MapSubscriberRegistry;
 import com.hazelcast.map.impl.querycache.subscriber.SubscriberAccumulator;
@@ -35,11 +36,22 @@ public class TestClientSubscriberContext extends ClientSubscriberContext {
     private final MapSubscriberRegistry mapSubscriberRegistry;
     private final int eventCount;
     private final boolean allowEventLoss;
+    private final long[] droppedSequences;
 
     public TestClientSubscriberContext(QueryCacheContext context, int eventCount, boolean allowEventLoss) {
+        this(context, eventCount, allowEventLoss, new long[0]);
+    }
+
+    public TestClientSubscriberContext(QueryCacheContext context, long... droppedSequences) {
+        this(context, 0, false, droppedSequences);
+    }
+
+    private TestClientSubscriberContext(QueryCacheContext context, int eventCount, boolean allowEventLoss,
+                                        long... droppedSequences) {
         super(context);
         this.eventCount = eventCount;
         this.allowEventLoss = allowEventLoss;
+        this.droppedSequences = droppedSequences;
         this.mapSubscriberRegistry = new TestMapSubscriberRegistry(context);
     }
 
@@ -87,6 +99,7 @@ public class TestClientSubscriberContext extends ClientSubscriberContext {
     private class TestSubscriberAccumulator extends SubscriberAccumulator {
 
         private final Set<Long> lostSequenceNumber = ConcurrentHashMap.newKeySet();
+        private final Set<Long> toDrop = ConcurrentHashMap.newKeySet();
 
         TestSubscriberAccumulator(QueryCacheContext context, AccumulatorInfo info) {
             super(context, info);
@@ -95,6 +108,17 @@ public class TestClientSubscriberContext extends ClientSubscriberContext {
                 // just pick a sequence number to mimic out of order events
                 lostSequenceNumber.add(new Random().nextInt(eventCount) + 1L);
             }
+            for (long seq : droppedSequences) {
+                toDrop.add(seq);
+            }
+        }
+
+        @Override
+        public void accumulate(QueryCacheEventData event) {
+            if (toDrop.remove(event.getSequence())) {
+                return;
+            }
+            super.accumulate(event);
         }
 
         @Override
@@ -115,6 +139,7 @@ public class TestClientSubscriberContext extends ClientSubscriberContext {
         @Override
         public void reset() {
             lostSequenceNumber.clear();
+            toDrop.clear();
             super.reset();
         }
     }
