@@ -198,6 +198,8 @@ public class TcpClientConnectionManager implements ClientConnectionManager, Memb
     private final Object clientStateMutex = new Object();
     private final ConcurrentMap<UUID, TcpClientConnection> activeConnections = new ConcurrentHashMap<>();
     private volatile ClientState clientState = ClientState.INITIAL;
+    private volatile boolean compactSchemasSentToCluster;
+    private long connectionEpoch;
     private volatile boolean connectToClusterTaskSubmitted;
     private boolean establishedInitialClusterConnection;
 
@@ -477,6 +479,8 @@ public class TcpClientConnectionManager implements ClientConnectionManager, Memb
         synchronized (clientStateMutex) {
             if (activeConnections.isEmpty()) {
                 clientState = ClientState.SWITCHING_CLUSTER;
+                compactSchemasSentToCluster = false;
+                connectionEpoch++;
             } else {
                 //ConnectToAllClusterMembersTask connected back to the same cluster
                 //we don't need to switch cluster anymore.
@@ -657,6 +661,11 @@ public class TcpClientConnectionManager implements ClientConnectionManager, Memb
     @Override
     public boolean clientInitializedOnCluster() {
         return clientState == ClientState.INITIALIZED_ON_CLUSTER;
+    }
+
+    @Override
+    public boolean areCompactSchemasSentToCluster() {
+        return clientInitializedOnCluster() || compactSchemasSentToCluster;
     }
 
     Collection<Address> getPossibleMemberAddresses(AddressProvider addressProvider) {
@@ -914,6 +923,8 @@ public class TcpClientConnectionManager implements ClientConnectionManager, Memb
                     }
 
                     clientState = ClientState.DISCONNECTED_FROM_CLUSTER;
+                    compactSchemasSentToCluster = false;
+                    connectionEpoch++;
                     triggerClusterReconnection();
                 }
 
@@ -1103,8 +1114,10 @@ public class TcpClientConnectionManager implements ClientConnectionManager, Memb
                     // state to the cluster after the first cluster connection,
                     // regardless the cluster id is changed or not.
                     clientState = ClientState.CONNECTED_TO_CLUSTER;
+                    compactSchemasSentToCluster = false;
+                    long epoch = ++connectionEpoch;
                     executor.execute(() -> {
-                        initializeClientOnCluster(newClusterId);
+                        initializeClientOnCluster(newClusterId, epoch);
                         /*
                           We send statistics to the new cluster immediately to make clientVersion, isEnterprise and some other
                           fields available in Management Center as soon as possible. They are currently sent as part of client
@@ -1128,7 +1141,10 @@ public class TcpClientConnectionManager implements ClientConnectionManager, Memb
                         // state to be sent. The state should be INITIALIZED_ON_CLUSTER after we send the client state.
                         // Also the CLIENT_CONNECTED event should be fired after the state is sent. initializeClientOnCluster
                         // will handle all of that.
-                        executor.execute(() -> initializeClientOnCluster(clientClusterService.getClusterId()));
+                        compactSchemasSentToCluster = false;
+                        long epoch = ++connectionEpoch;
+                        UUID targetClusterId = clientClusterService.getClusterId();
+                        executor.execute(() -> initializeClientOnCluster(targetClusterId, epoch));
                     }
                 }
             }
@@ -1330,23 +1346,23 @@ public class TcpClientConnectionManager implements ClientConnectionManager, Memb
         }
     }
 
-    private void initializeClientOnCluster(@Nonnull UUID targetClusterId) {
+    private void initializeClientOnCluster(@Nonnull UUID targetClusterId, long expectedEpoch) {
         // submitted inside synchronized(clientStateMutex)
         try {
             synchronized (clientStateMutex) {
                 UUID clusterId = clientClusterService.getClusterId();
-                if (!targetClusterId.equals(clusterId)) {
+                if (!targetClusterId.equals(clusterId) || expectedEpoch != connectionEpoch) {
                     logger.warning("Won't send client state to cluster: " + targetClusterId
                             + " Because switched to a new cluster: " + clusterId);
                     return;
                 }
             }
 
-            client.sendStateToCluster();
+            client.sendStateToCluster(() -> markCompactSchemasSent(targetClusterId, expectedEpoch));
 
             synchronized (clientStateMutex) {
                 UUID clusterId = clientClusterService.getClusterId();
-                if (targetClusterId.equals(clusterId)) {
+                if (targetClusterId.equals(clusterId) && expectedEpoch == connectionEpoch) {
                     if (logger.isFineEnabled()) {
                         logger.fine("Client state is sent to cluster: %s", targetClusterId);
                     }
@@ -1364,13 +1380,24 @@ public class TcpClientConnectionManager implements ClientConnectionManager, Memb
             logger.warning("Failure during sending state to the cluster.", e);
             synchronized (clientStateMutex) {
                 UUID clusterId = clientClusterService.getClusterId();
-                if (targetClusterId.equals(clusterId)) {
+                if (targetClusterId.equals(clusterId) && expectedEpoch == connectionEpoch) {
                     if (logger.isFineEnabled()) {
                         logger.warning("Retrying sending state to the cluster: " + targetClusterId + ", name: " + clusterName);
                     }
 
-                    executor.execute(() -> initializeClientOnCluster(targetClusterId));
+                    executor.execute(() -> initializeClientOnCluster(targetClusterId, expectedEpoch));
                 }
+            }
+        }
+    }
+
+    private void markCompactSchemasSent(@Nonnull UUID targetClusterId, long expectedEpoch) {
+        synchronized (clientStateMutex) {
+            UUID clusterId = clientClusterService.getClusterId();
+            if (targetClusterId.equals(clusterId)
+                    && expectedEpoch == connectionEpoch
+                    && !activeConnections.isEmpty()) {
+                compactSchemasSentToCluster = true;
             }
         }
     }
