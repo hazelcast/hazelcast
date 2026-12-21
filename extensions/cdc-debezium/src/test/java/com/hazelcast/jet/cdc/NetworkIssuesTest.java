@@ -227,7 +227,7 @@ public abstract class NetworkIssuesTest<C extends JdbcDatabaseContainer<?>> exte
     }
 
     private void testWithNetworkProxy(ConsumerEx<Proxy> injectToxi, Duration toxiDuration) throws Exception {
-        final StreamSource<ChangeRecord> source = prepareDefaultSource(-1);
+        final StreamSource<ChangeRecord> source = prepareDefaultSource(100);
         final Pipeline pipeline = getPipeline(source);
         job = hz.getJet().newJob(pipeline, getJobConfig());
         Thread.sleep(500);

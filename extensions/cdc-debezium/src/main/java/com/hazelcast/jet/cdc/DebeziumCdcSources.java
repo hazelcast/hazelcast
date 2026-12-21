@@ -49,6 +49,11 @@ import static com.hazelcast.internal.util.Preconditions.checkState;
 @SuppressWarnings("unchecked")
 public final class DebeziumCdcSources {
 
+    /**
+     * Defines how many retries there will be before an error will be thrown.
+     */
+    public static final int DEFAULT_ERROR_RETRY_COUNT = 1000;
+
     private DebeziumCdcSources() {
     }
 
@@ -148,6 +153,7 @@ public final class DebeziumCdcSources {
             config.setProperty(ReadCdcP.SEQUENCE_EXTRACTOR_CLASS_PROPERTY, ConstantSequenceExtractor.class.getName());
             // Kafka now validates if this property is set; it is ignored later, but must be set nevertheless.
             config.setProperty("bootstrap.servers", "ignored");
+            withErrorMaxRetries(DEFAULT_ERROR_RETRY_COUNT);
 
             this.recordMappingFunction = recordMappingFunction;
         }
@@ -198,7 +204,7 @@ public final class DebeziumCdcSources {
 
         /**
          * Sets the maximum retry count in case of errors.
-         * <p>Default value is -1, which means infinite retries.
+         * <p>Default value is {@link DEFAULT_ERROR_RETRY_COUNT}.
          */
         @Nonnull
         public Builder<T> withErrorMaxRetries(int errorRetryCount) {
