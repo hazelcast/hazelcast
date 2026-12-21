@@ -137,6 +137,8 @@
 				When upgrading, consider if manually specified (to address dependency convergence) version of transitive dependencies should be upgraded:
 				- `org.bouncycastle:bcprov-jdk18on`
 				- `org.jspecify:org.jspecify`
+
+				Please keep in sync with jet-pulsar-it/pom.xml module
 			-->
             <dependency>
                 <groupId>org.apache.pulsar</groupId>
