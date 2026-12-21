@@ -794,7 +794,7 @@
             <dependency>
                 <groupId>net.openhft</groupId>
                 <artifactId>affinity</artifactId>
-                <version>2026.2</version>
+                <version>2026.3</version>
             </dependency>
         </dependencies>
     </dependencyManagement>
