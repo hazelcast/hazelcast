@@ -13,7 +13,6 @@ jobs:
          - uses: actions/checkout@v7
            with:
               sparse-checkout: .github
-              allow-unsafe-pr-checkout: true
          - name: Copy assignees to other PR
            run: |
               SOURCE_REPO="${GITHUB_REPOSITORY}"
