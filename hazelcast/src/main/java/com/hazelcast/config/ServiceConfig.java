@@ -18,6 +18,8 @@ package com.hazelcast.config;
 
 import java.util.Properties;
 
+import static com.hazelcast.internal.config.SensitiveDataMasker.maskMap;
+
 /**
  * Configuration for a single service.
  */
@@ -150,7 +152,7 @@ public class ServiceConfig {
                 + ", name='" + name + '\''
                 + ", className='" + className + '\''
                 + ", implementation=" + serviceImpl
-                + ", properties=" + properties
+                + ", properties=" + maskMap(properties)
                 + '}';
     }
 }

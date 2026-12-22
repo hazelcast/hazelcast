@@ -22,6 +22,7 @@ import javax.annotation.Nullable;
 import java.util.Objects;
 import java.util.Properties;
 
+import static com.hazelcast.internal.config.SensitiveDataMasker.maskMap;
 import static com.hazelcast.internal.util.Preconditions.checkHasText;
 
 /**
@@ -102,7 +103,7 @@ public abstract class AbstractBaseFactoryWithPropertiesConfig<T extends Abstract
     public String toString() {
         return getClass().getSimpleName() + "{"
                 + "factoryClassName='" + factoryClassName + '\''
-                + ", properties=" + properties
+                + ", properties=" + maskMap(properties)
                 + '}';
     }
 

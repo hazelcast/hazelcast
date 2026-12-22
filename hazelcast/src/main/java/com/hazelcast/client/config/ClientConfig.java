@@ -55,6 +55,7 @@ import java.util.concurrent.ConcurrentMap;
 import static com.hazelcast.internal.config.ConfigUtils.lookupByPattern;
 import static com.hazelcast.internal.config.DeclarativeConfigUtil.SYSPROP_CLIENT_CONFIG;
 import static com.hazelcast.internal.config.DeclarativeConfigUtil.validateSuffixInSystemProperty;
+import static com.hazelcast.internal.config.SensitiveDataMasker.maskMap;
 import static com.hazelcast.internal.util.Preconditions.checkFalse;
 import static com.hazelcast.internal.util.Preconditions.checkHasText;
 import static com.hazelcast.internal.util.Preconditions.isNotNull;
@@ -1114,7 +1115,7 @@ public class ClientConfig {
     @Override
     public String toString() {
         return "ClientConfig{"
-                + "properties=" + properties
+                + "properties=" + maskMap(properties)
                 + ", clusterName=" + clusterName
                 + ", securityConfig=" + securityConfig
                 + ", networkConfig=" + networkConfig

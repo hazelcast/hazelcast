@@ -37,6 +37,7 @@ import java.util.Map.Entry;
 import java.util.Set;
 
 import static com.hazelcast.config.ConfigAccessor.getActiveMemberNetworkConfig;
+import static com.hazelcast.internal.config.SensitiveDataMasker.maskUrl;
 import static com.hazelcast.internal.jmx.ManagementService.quote;
 import static com.hazelcast.internal.util.MapUtil.createHashMap;
 
@@ -241,7 +242,7 @@ public class InstanceMBean extends HazelcastMBean<HazelcastInstanceImpl> {
         }
         URL configurationUrl = config.getConfigurationUrl();
         if (configurationUrl != null) {
-            return configurationUrl.toString();
+            return maskUrl(configurationUrl);
         }
         return null;
     }

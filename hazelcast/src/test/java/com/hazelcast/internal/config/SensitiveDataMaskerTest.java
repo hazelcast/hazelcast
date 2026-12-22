@@ -23,10 +23,18 @@ import org.junit.Test;
 import org.junit.experimental.categories.Category;
 import org.junit.runner.RunWith;
 
+import java.net.URL;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Properties;
+
 import static com.hazelcast.config.ConfigXmlGenerator.MASK_FOR_SENSITIVE_DATA;
 import static com.hazelcast.internal.config.SensitiveDataMasker.isSensitiveKey;
 import static com.hazelcast.internal.config.SensitiveDataMasker.mask;
+import static com.hazelcast.internal.config.SensitiveDataMasker.maskMap;
 import static com.hazelcast.internal.config.SensitiveDataMasker.maskSystemPropertyArg;
+import static com.hazelcast.internal.config.SensitiveDataMasker.maskUrl;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
@@ -52,6 +60,13 @@ public class SensitiveDataMaskerTest {
         assertTrue(isSensitiveKey("javax.net.ssl.keyStorePassword"));
         assertTrue(isSensitiveKey("sasl.jaas.config"));
         assertTrue(isSensitiveKey("basic.auth.user.info"));
+        assertTrue(isSensitiveKey("pwd"));
+        assertTrue(isSensitiveKey("db.passwd"));
+        assertTrue(isSensitiveKey("api-key"));
+        assertTrue(isSensitiveKey("api_key"));
+        assertTrue(isSensitiveKey("account_key"));
+        assertTrue(isSensitiveKey("access_key"));
+        assertTrue(isSensitiveKey("ssh.passphrase"));
     }
 
     @Test
@@ -194,5 +209,40 @@ public class SensitiveDataMaskerTest {
     public void shouldMaskUrlInSystemPropertyArg() {
         assertEquals("-Ddb.url=jdbc:postgresql://****",
                 maskSystemPropertyArg("-Ddb.url=jdbc:postgresql://db.example:5432/app?user=app&password=UrlSecret1"));
+    }
+
+    @Test
+    public void shouldMaskMapEntries() {
+        assertNull(maskMap(null));
+        assertEquals("{}", maskMap(new Properties()));
+
+        Map<Object, Object> map = new LinkedHashMap<>();
+        map.put("password", "s3cr3t");
+        map.put("hazelcast.licensekey", "ABCDE12345FGHIJ67890VWXYZ");
+        map.put("jdbcUrl", "jdbc:postgresql://u:UrlSecret1@db.example/app");
+        map.put("port", 5701);
+        map.put("nullable", null);
+        map.put(null, "jdbc:postgresql://u:NullKeySecret@db.example/app");
+
+        assertEquals("{password=****, hazelcast.licensekey=ABCDE*********VWXYZ, "
+                        + "jdbcUrl=jdbc:postgresql://****, port=5701, nullable=null, null=jdbc:postgresql://****}",
+                maskMap(map));
+    }
+
+    @Test
+    public void shouldHandleSelfReferentialMap() {
+        Map<Object, Object> self = new HashMap<>();
+        self.put("self", self);
+
+        assertEquals("{self=(this Map)}", maskMap(self));
+    }
+
+    @Test
+    public void shouldMaskUrl() throws Exception {
+        assertNull(maskUrl(null));
+        assertEquals("https://****@cfg.example/hz.xml?token=****",
+                maskUrl(new URL("https://user:Pass1@cfg.example/hz.xml?token=Tok1")));
+        assertEquals("ldap://****", maskUrl("ldap://admin:Secret1@ldap.example:389"));
+        assertEquals("https://vault.example:8200", maskUrl("https://vault.example:8200"));
     }
 }

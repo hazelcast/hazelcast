@@ -32,6 +32,8 @@ import java.util.Map;
 import java.util.Objects;
 
 import static com.google.common.base.Preconditions.checkState;
+import static com.hazelcast.internal.config.SensitiveDataMasker.maskMap;
+import static com.hazelcast.internal.config.SensitiveDataMasker.maskUrl;
 import static com.hazelcast.jet.mongodb.ResourceChecks.ONCE_PER_JOB;
 import static com.hazelcast.jet.mongodb.ResourceChecks.ON_EACH_CONNECT;
 import static com.hazelcast.jet.sql.impl.connector.mongodb.Options.CONNECTION_STRING_OPTION;
@@ -168,8 +170,8 @@ class MongoTable extends JetTable {
         return "MongoTable{" +
                 "databaseName='" + databaseName + '\'' +
                 ", collectionName='" + collectionName + '\'' +
-                ", connectionString='" + connectionString + '\'' +
-                ", options=" + options +
+                ", connectionString='" + maskUrl(connectionString) + '\'' +
+                ", options=" + maskMap(options) +
                 ", streaming=" + streaming +
                 ", forceReadTotalParallelismOne=" + forceReadTotalParallelismOne +
                 '}';

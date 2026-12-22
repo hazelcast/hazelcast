@@ -91,6 +91,8 @@ import static com.hazelcast.config.LocalDeviceConfig.DEFAULT_DEVICE_NAME;
 import static com.hazelcast.internal.config.ConfigUtils.lookupByPattern;
 import static com.hazelcast.internal.config.DeclarativeConfigUtil.SYSPROP_MEMBER_CONFIG;
 import static com.hazelcast.internal.config.DeclarativeConfigUtil.validateSuffixInSystemProperty;
+import static com.hazelcast.internal.config.SensitiveDataMasker.maskMap;
+import static com.hazelcast.internal.config.SensitiveDataMasker.maskUrl;
 import static com.hazelcast.internal.util.Preconditions.checkNotNull;
 import static com.hazelcast.internal.util.Preconditions.checkTrue;
 import static com.hazelcast.internal.util.Preconditions.isNotNull;
@@ -3425,10 +3427,10 @@ public class Config {
     @Override
     public String toString() {
         return "Config{"
-                + "configurationUrl=" + configurationUrl
+                + "configurationUrl=" + maskUrl(configurationUrl)
                 + ", configurationFile=" + configurationFile
                 + ", classLoader=" + classLoader
-                + ", properties=" + properties
+                + ", properties=" + maskMap(properties)
                 + ", instanceName='" + instanceName + '\''
                 + ", clusterName='" + clusterName + '\''
                 + ", networkConfig=" + networkConfig

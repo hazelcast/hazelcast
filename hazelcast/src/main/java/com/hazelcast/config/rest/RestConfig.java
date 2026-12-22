@@ -22,6 +22,7 @@ import java.time.Duration;
 import java.time.temporal.ChronoUnit;
 import java.util.concurrent.TimeUnit;
 
+import static com.hazelcast.internal.config.SensitiveDataMasker.mask;
 import static com.hazelcast.internal.util.Preconditions.checkNotNegative;
 
 /**
@@ -483,19 +484,20 @@ public class RestConfig {
                     + ", ciphers=" + ciphers
                     + ", enabledProtocols=" + enabledProtocols
                     + ", keyAlias='" + keyAlias + '\''
-                    + ", keyPassword='" + keyPassword + '\''
+                    + ", keyPassword='" + mask("keyPassword", keyPassword) + '\''
                     + ", keyStore='" + keyStore + '\''
-                    + ", keyStorePassword='" + keyStorePassword + '\''
+                    + ", keyStorePassword='" + mask("keyStorePassword", keyStorePassword) + '\''
                     + ", keyStoreType='" + keyStoreType + '\''
                     + ", keyStoreProvider='" + keyStoreProvider + '\''
                     + ", trustStore='" + trustStore + '\''
-                    + ", trustStorePassword='" + trustStorePassword + '\''
+                    + ", trustStorePassword='" + mask("trustStorePassword", trustStorePassword) + '\''
                     + ", trustStoreType='" + trustStoreType + '\''
                     + ", trustStoreProvider='" + trustStoreProvider + '\''
                     + ", certificate='" + certificate + '\''
-                    + ", certificatePrivateKey='" + certificatePrivateKey + '\''
+                    + ", certificatePrivateKey='" + mask("certificatePrivateKey", certificatePrivateKey) + '\''
                     + ", trustCertificate='" + trustCertificate + '\''
-                    + ", trustCertificatePrivateKey='" + trustCertificatePrivateKey + '\''
+                    + ", trustCertificatePrivateKey='"
+                    + mask("trustCertificatePrivateKey", trustCertificatePrivateKey) + '\''
                     + ", protocol='" + protocol + '\''
                     + '}';
         }

@@ -28,6 +28,7 @@ import javax.annotation.Nonnull;
 import java.io.IOException;
 import java.util.Map;
 
+import static com.hazelcast.internal.config.SensitiveDataMasker.maskMap;
 import static com.hazelcast.internal.util.Preconditions.checkNotNull;
 import static com.hazelcast.internal.util.Preconditions.isNotNull;
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
@@ -787,7 +788,7 @@ public class WanBatchPublisherConfig extends AbstractWanPublisherConfig {
                 + ", queueFullBehavior=" + queueFullBehavior
                 + ", initialPublisherState=" + initialPublisherState
                 + ", wanSyncConfig=" + syncConfig
-                + ", properties=" + properties
+                + ", properties=" + maskMap(properties)
                 + ", className='" + className + '\''
                 + ", implementation=" + implementation
                 + ", awsConfig=" + awsConfig

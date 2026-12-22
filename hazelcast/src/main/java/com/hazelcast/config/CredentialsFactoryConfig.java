@@ -24,6 +24,8 @@ import com.hazelcast.config.security.IdentityConfig;
 import com.hazelcast.internal.nio.ClassLoaderUtil;
 import com.hazelcast.security.ICredentialsFactory;
 
+import static com.hazelcast.internal.config.SensitiveDataMasker.maskMap;
+
 /**
  * Contains the configuration for Credentials Factory.
  */
@@ -97,7 +99,7 @@ public class CredentialsFactoryConfig implements IdentityConfig {
     @Override
     public String toString() {
         return "CredentialsFactoryConfig{" + "className='" + className + '\'' + ", implementation=" + implementation
-                + ", properties=" + properties + '}';
+                + ", properties=" + maskMap(properties) + '}';
     }
 
     @Override

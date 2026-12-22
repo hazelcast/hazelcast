@@ -30,6 +30,7 @@ import java.io.IOException;
 import java.util.Objects;
 import java.util.Properties;
 
+import static com.hazelcast.internal.config.SensitiveDataMasker.maskMap;
 import static com.hazelcast.internal.util.Preconditions.checkHasText;
 import static com.hazelcast.internal.util.Preconditions.checkNotNull;
 
@@ -267,7 +268,7 @@ public class QueueStoreConfig implements IdentifiedDataSerializable {
                 + ", storeImplementation=" + storeImplementation
                 + ", factoryClassName='" + factoryClassName + '\''
                 + ", factoryImplementation=" + factoryImplementation
-                + ", properties=" + properties
+                + ", properties=" + maskMap(properties)
                 + '}';
     }
 

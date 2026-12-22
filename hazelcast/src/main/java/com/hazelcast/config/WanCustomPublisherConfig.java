@@ -22,6 +22,7 @@ import com.hazelcast.wan.WanPublisher;
 import javax.annotation.Nonnull;
 import java.util.Map;
 
+import static com.hazelcast.internal.config.SensitiveDataMasker.maskMap;
 import static com.hazelcast.internal.util.Preconditions.checkNotNull;
 
 /**
@@ -38,7 +39,7 @@ public class WanCustomPublisherConfig extends AbstractWanPublisherConfig {
                 + "publisherId='" + publisherId + '\''
                 + ", className='" + className + '\''
                 + ", implementation=" + implementation
-                + ", properties=" + properties
+                + ", properties=" + maskMap(properties)
                 + '}';
     }
 

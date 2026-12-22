@@ -29,6 +29,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
 
+import static com.hazelcast.internal.config.SensitiveDataMasker.maskMap;
 import static com.hazelcast.internal.util.Preconditions.checkNotNull;
 
 /**
@@ -152,7 +153,7 @@ public class WanConsumerConfig implements IdentifiedDataSerializable {
     @Override
     public String toString() {
         return "WanConsumerConfig{"
-                + "properties=" + properties
+                + "properties=" + maskMap(properties)
                 + ", className='" + className + '\''
                 + ", implementation=" + implementation
                 + ", persistWanReplicatedData=" + persistWanReplicatedData

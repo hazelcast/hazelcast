@@ -18,6 +18,7 @@ package com.hazelcast.config;
 
 import java.util.Objects;
 
+import static com.hazelcast.internal.config.SensitiveDataMasker.maskUrl;
 import static com.hazelcast.internal.util.Preconditions.checkNotNegative;
 import static com.hazelcast.internal.util.Preconditions.checkNotNull;
 
@@ -184,7 +185,7 @@ public class VaultSecureStoreConfig extends SecureStoreConfig {
     @Override
     public String toString() {
         return "VaultSecureStoreConfig{"
-                + "address='" + address + '\''
+                + "address='" + maskUrl(address) + '\''
                 + ", secretPath='" + secretPath + '\''
                 + ", pollingInterval='" + pollingInterval + '\''
                 + ", token='***'"

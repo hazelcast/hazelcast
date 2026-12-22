@@ -22,6 +22,7 @@ import javax.annotation.Nonnull;
 import java.util.Objects;
 import java.util.Properties;
 
+import static com.hazelcast.internal.config.SensitiveDataMasker.maskMap;
 import static com.hazelcast.internal.util.Preconditions.checkNotNull;
 import static com.hazelcast.internal.util.Preconditions.checkHasText;
 
@@ -88,7 +89,7 @@ public final class MemberAddressProviderConfig {
         return "MemberAddressProviderConfig{"
                 + "enabled=" + enabled
                 + ", className='" + className + '\''
-                + ", properties=" + properties
+                + ", properties=" + maskMap(properties)
                 + ", implementation=" + implementation
                 + '}';
     }

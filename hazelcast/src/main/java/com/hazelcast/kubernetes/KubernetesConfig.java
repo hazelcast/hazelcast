@@ -41,6 +41,7 @@ import static com.hazelcast.kubernetes.KubernetesProperties.SERVICE_LABEL_NAME;
 import static com.hazelcast.kubernetes.KubernetesProperties.SERVICE_LABEL_VALUE;
 import static com.hazelcast.kubernetes.KubernetesProperties.SERVICE_NAME;
 import static com.hazelcast.kubernetes.KubernetesProperties.SERVICE_PER_POD_LABEL_NAME;
+import static com.hazelcast.internal.config.SensitiveDataMasker.maskUrl;
 import static com.hazelcast.kubernetes.KubernetesProperties.SERVICE_PER_POD_LABEL_VALUE;
 import static com.hazelcast.kubernetes.KubernetesProperties.SERVICE_PORT;
 import static com.hazelcast.kubernetes.KubernetesProperties.USE_NODE_NAME_AS_EXTERNAL_ADDRESS;
@@ -391,7 +392,7 @@ final class KubernetesConfig {
                 + "service-per-pod-label: " + servicePerPodLabelName + ", "
                 + "service-per-pod-label-value: " + servicePerPodLabelValue + ", "
                 + "kubernetes-api-retries: " + kubernetesApiRetries + ", "
-                + "kubernetes-master: " + kubernetesMasterUrl + "}";
+                + "kubernetes-master: " + maskUrl(kubernetesMasterUrl) + "}";
     }
 
     enum DiscoveryMode {

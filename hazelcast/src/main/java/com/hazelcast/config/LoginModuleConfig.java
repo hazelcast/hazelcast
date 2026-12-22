@@ -24,6 +24,8 @@ import javax.annotation.Nullable;
 
 import com.hazelcast.internal.util.StringUtil;
 
+import static com.hazelcast.internal.config.SensitiveDataMasker.maskMap;
+
 /**
  * Configuration for Login Module
  */
@@ -124,7 +126,7 @@ public class LoginModuleConfig {
     @Override
     public String toString() {
         return "LoginModuleConfig{className='" + className + "', usage=" + usage
-                + ", properties=" + properties + '}';
+                + ", properties=" + maskMap(properties) + '}';
     }
 
     @Override

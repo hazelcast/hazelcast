@@ -19,6 +19,8 @@ package com.hazelcast.config;
 import com.hazelcast.security.IPermissionPolicy;
 
 import java.util.Properties;
+
+import static com.hazelcast.internal.config.SensitiveDataMasker.maskMap;
 /**
  * Contains the configuration for policy of permission
  */
@@ -69,7 +71,7 @@ public class PermissionPolicyConfig {
         return "PermissionPolicyConfig{"
                 + "className='" + className + '\''
                 + ", implementation=" + implementation
-                + ", properties=" + properties
+                + ", properties=" + maskMap(properties)
                 + '}';
     }
 

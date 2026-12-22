@@ -28,8 +28,7 @@ import java.io.IOException;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
-import java.util.stream.Collectors;
-
+import static com.hazelcast.internal.config.SensitiveDataMasker.maskMap;
 import static com.hazelcast.internal.util.Preconditions.checkHasText;
 import static com.hazelcast.internal.util.Preconditions.checkNotNull;
 import static com.hazelcast.internal.util.Preconditions.checkPositive;
@@ -399,15 +398,7 @@ public class DiagnosticsConfig implements IdentifiedDataSerializable {
     @Override
     public String toString() {
 
-        String properties = "";
-
-        if (this.pluginProperties != null) {
-            properties = this.pluginProperties
-                    .keySet()
-                    .stream()
-                    .map(key -> key + "=" + this.pluginProperties.get(key))
-                    .collect(Collectors.joining(", ", "{", "}"));
-        }
+        String properties = this.pluginProperties != null ? maskMap(this.pluginProperties) : "";
 
         return "DiagnosticsConfig{"
                 + "enabled=" + enabled

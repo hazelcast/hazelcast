@@ -31,6 +31,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
 
+import static com.hazelcast.internal.config.SensitiveDataMasker.maskMap;
 import static com.hazelcast.internal.util.Preconditions.checkHasText;
 import static com.hazelcast.internal.util.Preconditions.checkNotNull;
 
@@ -127,7 +128,7 @@ public class DiscoveryStrategyConfig implements IdentifiedDataSerializable {
     @Override
     public String toString() {
         return "DiscoveryStrategyConfig{"
-                + "properties=" + properties
+                + "properties=" + maskMap(properties)
                 + ", className='" + className + '\''
                 + ", discoveryStrategyFactory=" + discoveryStrategyFactory
                 + '}';

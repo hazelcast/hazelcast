@@ -23,6 +23,8 @@ import java.util.Objects;
 import com.hazelcast.security.Credentials;
 import com.hazelcast.security.ICredentialsFactory;
 
+import static com.hazelcast.config.ConfigXmlGenerator.MASK_FOR_SENSITIVE_DATA;
+
 /**
  * Identity configuration which just holds given credentials instance.
  */
@@ -50,9 +52,8 @@ public class CredentialsIdentityConfig implements IdentityConfig {
 
     @Override
     public String toString() {
-        StringBuilder builder = new StringBuilder();
-        builder.append("CredentialsIdentityConfig [credentials=").append(credentials).append("]");
-        return builder.toString();
+        return "CredentialsIdentityConfig [credentials="
+                + (credentials != null ? MASK_FOR_SENSITIVE_DATA : null) + "]";
     }
 
     @Override

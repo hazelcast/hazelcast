@@ -21,6 +21,7 @@ import com.hazelcast.client.impl.protocol.util.PropertiesUtil;
 import javax.annotation.Nonnull;
 import java.util.Objects;
 
+import static com.hazelcast.internal.config.SensitiveDataMasker.maskMap;
 import static com.hazelcast.internal.util.Preconditions.checkNotNull;
 
 /**
@@ -108,7 +109,7 @@ public final class SSLConfig extends AbstractFactoryWithPropertiesConfig<SSLConf
     @Override
     public String toString() {
         return "SSLConfig [factoryImplementation=" + factoryImplementation + ", getFactoryClassName()=" + getFactoryClassName()
-                + ", isEnabled()=" + isEnabled() + ", getProperties()=" + getProperties() + "]";
+                + ", isEnabled()=" + isEnabled() + ", getProperties()=" + maskMap(getProperties()) + "]";
     }
 
     @Override

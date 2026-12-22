@@ -22,6 +22,7 @@ import java.io.Serial;
 import java.io.Serializable;
 import java.util.Map;
 
+import static com.hazelcast.internal.config.SensitiveDataMasker.maskMap;
 import static java.util.Objects.requireNonNull;
 
 /**
@@ -109,7 +110,7 @@ public class FileSourceConfiguration<T> implements Serializable {
                 ", format=" + format +
                 ", sharedFileSystem=" + sharedFileSystem +
                 ", ignoreFileNotFound=" + ignoreFileNotFound +
-                ", options=" + options +
+                ", options=" + maskMap(options) +
                 '}';
     }
 }

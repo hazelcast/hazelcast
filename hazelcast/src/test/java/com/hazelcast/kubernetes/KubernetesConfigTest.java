@@ -317,6 +317,18 @@ public class KubernetesConfigTest {
         // throws exception
     }
 
+    @Test
+    public void toStringMasksCredentialsInMasterUrl() {
+        Map<String, Comparable> properties = createProperties();
+        properties.put(KubernetesProperties.KUBERNETES_MASTER_URL.key(),
+                "https://user:K8S_MASTER_SECRET@k8s.example:6443?token=K8S_QUERY_SECRET");
+
+        String output = new KubernetesConfig(properties).toString();
+
+        assertFalse(output.contains("K8S_MASTER_SECRET"));
+        assertFalse(output.contains("K8S_QUERY_SECRET"));
+    }
+
     private static Map<String, Comparable> createProperties() {
         Map<String, Comparable> properties = new HashMap<>();
         // Predefined test properties

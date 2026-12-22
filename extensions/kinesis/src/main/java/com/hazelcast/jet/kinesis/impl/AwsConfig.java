@@ -33,6 +33,9 @@ import java.io.Serializable;
 import java.net.URI;
 import java.util.concurrent.ExecutorService;
 
+import static com.hazelcast.internal.config.SensitiveDataMasker.mask;
+import static com.hazelcast.internal.config.SensitiveDataMasker.maskUrl;
+
 public class AwsConfig implements Serializable {
 
     @Serial
@@ -130,7 +133,7 @@ public class AwsConfig implements Serializable {
         sb.append(AwsConfig.class.getName()).append("(");
         boolean first = true;
         if (endpoint != null) {
-            sb.append("endpoint: ").append(endpoint);
+            sb.append("endpoint: ").append(maskUrl(endpoint));
             sb.append(", region: ").append(region);
             first = false;
         }
@@ -138,8 +141,8 @@ public class AwsConfig implements Serializable {
             if (!first) {
                 sb.append(", ");
             }
-            sb.append("access key: ").append(accessKey);
-            sb.append(", secret key: ").append(secretKey);
+            sb.append("access key: ").append(mask("accessKey", accessKey));
+            sb.append(", secret key: ").append(mask("secretKey", secretKey));
 
         }
         sb.append(")");

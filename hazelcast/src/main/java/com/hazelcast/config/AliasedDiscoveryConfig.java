@@ -27,6 +27,8 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Map.Entry;
 
+import static com.hazelcast.internal.config.SensitiveDataMasker.maskMap;
+
 /**
  * Configuration for discovery strategy aliases, e.g. {@literal <gcp>}.
  *
@@ -145,7 +147,7 @@ public abstract class AliasedDiscoveryConfig<T extends AliasedDiscoveryConfig<T>
     @Override
     public String toString() {
         return "AliasedDiscoveryConfig{" + "tag='" + tag + '\'' + ", enabled=" + enabled + ", usePublicIp=" + usePublicIp
-                + ", properties=" + properties + '}';
+                + ", properties=" + maskMap(properties) + '}';
     }
 
     @Override

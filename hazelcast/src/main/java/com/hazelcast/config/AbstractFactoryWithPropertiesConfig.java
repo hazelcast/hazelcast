@@ -18,6 +18,8 @@ package com.hazelcast.config;
 
 import java.util.Objects;
 
+import static com.hazelcast.internal.config.SensitiveDataMasker.maskMap;
+
 /**
  * Configuration base for config types with a factory class and its properties.
  *
@@ -51,7 +53,7 @@ public abstract class AbstractFactoryWithPropertiesConfig<T extends AbstractFact
     public String toString() {
         return getClass().getSimpleName() + "{"
                 + "factoryClassName='" + factoryClassName + '\''
-                + ", properties=" + properties
+                + ", properties=" + maskMap(properties)
                 + ", enabled=" + enabled
                 + '}';
     }

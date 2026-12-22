@@ -26,6 +26,8 @@ import javax.naming.Context;
 import com.hazelcast.config.LoginModuleConfig;
 import com.hazelcast.config.LoginModuleConfig.LoginModuleUsage;
 
+import static com.hazelcast.internal.config.SensitiveDataMasker.maskUrl;
+
 /**
  * Typed authentication configuration for {@code BasicLdapLoginModule} and {@code LdapLoginModule}.
  */
@@ -292,8 +294,9 @@ public class LdapAuthenticationConfig extends AbstractClusterLoginConfig<LdapAut
 
     @Override
     public String toString() {
-        return "LdapAuthenticationConfig [url=" + url + ", socketFactoryClassName=" + socketFactoryClassName + ", systemUserDn="
-                + systemUserDn + ", systemUserPassword=***, parseDn=" + parseDn + ", roleContext=" + roleContext
+        return "LdapAuthenticationConfig [url=" + maskUrl(url) + ", socketFactoryClassName=" + socketFactoryClassName
+                + ", systemUserDn=" + systemUserDn + ", systemUserPassword=***, parseDn=" + parseDn + ", roleContext="
+                + roleContext
                 + ", roleFilter=" + roleFilter + ", roleMappingAttribute=" + roleMappingAttribute + ", roleMappingMode="
                 + roleMappingMode + ", roleNameAttribute=" + roleNameAttribute + ", roleRecursionMaxDepth="
                 + roleRecursionMaxDepth + ", roleSearchScope=" + roleSearchScope + ", userNameAttribute=" + userNameAttribute

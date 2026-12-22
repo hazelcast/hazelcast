@@ -31,6 +31,7 @@ import java.util.Objects;
 import java.util.stream.Stream;
 
 import static com.hazelcast.internal.config.ConfigUtils.resolveResourceId;
+import static com.hazelcast.internal.config.SensitiveDataMasker.maskUrl;
 import static com.hazelcast.jet.impl.util.ReflectionUtils.toClassResourceId;
 
 /**
@@ -121,8 +122,8 @@ public class ResourceConfig implements IdentifiedDataSerializable {
 
     @Override
     public String toString() {
-        return "ResourceConfig{" +
-                "url=" + url +
+        return "ResourceConfig{"
+                + "url=" + maskUrl(url) +
                 ", id='" + id + '\'' +
                 ", resourceType=" + resourceType +
                 '}';
