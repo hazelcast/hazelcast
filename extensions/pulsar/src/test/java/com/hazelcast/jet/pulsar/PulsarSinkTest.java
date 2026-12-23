@@ -150,7 +150,7 @@ public class PulsarSinkTest extends PulsarTestSupport {
             var conf = new JobConfig();
             conf.setProcessingGuarantee(ProcessingGuarantee.EXACTLY_ONCE);
             job = instances[0].getJet().newJob(p, conf);
-            assertThat(job).eventuallyHasStatus(JobStatus.RUNNING);
+            assertThat(job).eventuallyHasStatus(JobStatus.COMPLETED);
 
             reader.hasMessageAvailable();
             assertTrueEventually(() -> {
@@ -185,7 +185,7 @@ public class PulsarSinkTest extends PulsarTestSupport {
         var conf = new JobConfig();
         conf.setProcessingGuarantee(ProcessingGuarantee.EXACTLY_ONCE);
         job = instances[0].getJet().newJob(p, conf);
-        assertThat(job).eventuallyHasStatus(JobStatus.RUNNING);
+        assertThat(job).eventuallyHasStatus(JobStatus.COMPLETED);
 
         List<Double> results = Collections.synchronizedList(new ArrayList<>());
         try (var reader = PulsarUtils.newReader(topicName, Schema.DOUBLE, results)) {
