@@ -156,9 +156,12 @@ public class SingleProtocolDecoder
     }
 
     private void initConnection() {
-        if (supportedProtocol == ProtocolType.MEMBER) {
-            TcpServerConnection connection = (TcpServerConnection) channel.attributeMap().get(ServerConnection.class);
-            connection.setConnectionType(ConnectionType.MEMBER);
+        TcpServerConnection connection = (TcpServerConnection) channel.attributeMap().get(ServerConnection.class);
+        if (connection != null) {
+            if (supportedProtocol == ProtocolType.MEMBER) {
+                connection.setConnectionType(ConnectionType.MEMBER);
+            }
+            connection.onProtocolNegotiationComplete();
         }
     }
 }

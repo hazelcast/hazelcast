@@ -59,6 +59,7 @@ import static com.hazelcast.internal.metrics.ProbeLevel.MANDATORY;
 import static com.hazelcast.internal.util.ConcurrencyUtil.getOrPutIfAbsent;
 import static com.hazelcast.internal.util.counters.MwCounter.newMwCounter;
 import static com.hazelcast.spi.properties.ClusterProperty.CHANNEL_COUNT;
+import static com.hazelcast.spi.properties.ClusterProperty.PROTOCOL_NEGOTIATION_TIMEOUT_SECONDS;
 import static java.lang.Math.abs;
 
 /**
@@ -85,6 +86,7 @@ abstract class TcpServerConnectionManagerBase implements ServerConnectionManager
 
     final Plane[] planes;
     final int planeCount;
+    final long protocolNegotiationTimeoutMillis;
 
     final ConnectionLifecycleListenerImpl connectionLifecycleListener = new ConnectionLifecycleListenerImpl();
     @Probe(name = TCP_METRIC_ENDPOINT_MANAGER_ACTIVE_COUNT, level = MANDATORY)
@@ -111,6 +113,7 @@ abstract class TcpServerConnectionManagerBase implements ServerConnectionManager
         this.logger = serverContext.getLoggingService().getLogger(TcpServerConnectionManager.class);
         this.networkStats = endpointQualifier == null ? null : new NetworkStatsImpl();
         this.planeCount = serverContext.properties().getInteger(CHANNEL_COUNT);
+        this.protocolNegotiationTimeoutMillis = serverContext.properties().getMillis(PROTOCOL_NEGOTIATION_TIMEOUT_SECONDS);
         this.planes = new Plane[planeCount];
         for (int planeIndex = 0; planeIndex < planes.length; planeIndex++) {
             planes[planeIndex] = new Plane(planeIndex);
@@ -302,9 +305,14 @@ abstract class TcpServerConnectionManagerBase implements ServerConnectionManager
                 }
             }
 
+            handleNoDataTraffic(connection, remoteAddress, plane, cause, silent);
+        }
+
+        private void handleNoDataTraffic(TcpServerConnection connection, Address remoteAddress,
+                                         Plane plane, Throwable cause, boolean silent) {
             long lastReadTime = connection.getChannel().lastReadTimeMillis();
             boolean hadNoDataTraffic = lastReadTime < 0;
-            if (hadNoDataTraffic) {
+            if (hadNoDataTraffic && !connection.isProtocolNegotiationTimedOut()) {
                 serverContext.onFailedConnection(remoteAddress);
                 if (!silent && plane != null) {
                     getErrorHandler(remoteAddress, plane.errorHandlers).onError(cause);

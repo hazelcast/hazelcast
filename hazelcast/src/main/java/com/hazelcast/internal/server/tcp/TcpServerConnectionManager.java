@@ -303,6 +303,7 @@ public class TcpServerConnectionManager extends TcpServerConnectionManagerBase
             openedCount.inc();
 
             channel.start();
+            connection.scheduleProtocolNegotiationTimeout(protocolNegotiationTimeoutMillis);
 
             return connection;
         } finally {

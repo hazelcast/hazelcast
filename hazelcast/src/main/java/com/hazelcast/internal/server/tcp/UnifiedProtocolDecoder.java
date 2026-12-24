@@ -135,6 +135,11 @@ public class UnifiedProtocolDecoder
                 protocolEncoder.signalProtocolEstablished(protocol);
             }
 
+            TcpServerConnection connection = (TcpServerConnection) channel.attributeMap().get(ServerConnection.class);
+            if (connection != null) {
+                connection.onProtocolNegotiationComplete();
+            }
+
             return CLEAN;
         } finally {
             compactOrClear(src);

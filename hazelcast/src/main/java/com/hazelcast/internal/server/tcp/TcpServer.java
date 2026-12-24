@@ -98,8 +98,10 @@ public final class TcpServer implements Server {
         this.refreshStatsIntervalSeconds = context.properties().getInteger(NETWORK_STATS_REFRESH_INTERVAL_SECONDS);
         this.registry = registry;
         this.logger = context.getLoggingService().getLogger(TcpServer.class);
-        this.scheduler = new ScheduledThreadPoolExecutor(SCHEDULER_POOL_SIZE,
+        ScheduledThreadPoolExecutor scheduler = new ScheduledThreadPoolExecutor(SCHEDULER_POOL_SIZE,
                 new ThreadFactoryImpl(createThreadPoolName(context.getHazelcastName(), "TcpServer")));
+        scheduler.setRemoveOnCancelPolicy(true);
+        this.scheduler = scheduler;
 
         if (registry.holdsUnifiedSocket()) {
             unifiedConnectionManager = new TcpServerConnectionManager(
@@ -267,8 +269,8 @@ public final class TcpServer implements Server {
         return registry;
     }
 
-    void scheduleDeferred(Runnable task, long delay, TimeUnit unit) {
-        scheduler.schedule(task, delay, unit);
+    ScheduledFuture<?> scheduleDeferred(Runnable task, long delay, TimeUnit unit) {
+        return scheduler.schedule(task, delay, unit);
     }
 
     private void startAcceptor() {

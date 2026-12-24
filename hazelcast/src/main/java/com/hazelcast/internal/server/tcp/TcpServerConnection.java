@@ -39,6 +39,9 @@ import java.nio.channels.CancelledKeyException;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.Level;
 
@@ -70,6 +73,10 @@ public class TcpServerConnection implements ServerConnection {
 
     // indicate whether connection handshake is in progress/done (true) or not yet initiated (when false)
     private final AtomicBoolean handshake = new AtomicBoolean();
+
+    private final AtomicBoolean protocolNegotiated = new AtomicBoolean();
+    private volatile boolean protocolNegotiationTimedOut;
+    private volatile ScheduledFuture<?> protocolNegotiationTimeoutFuture;
 
     private final long startTime = System.currentTimeMillis();
 
@@ -279,6 +286,8 @@ public class TcpServerConnection implements ServerConnection {
             return;
         }
 
+        cancelProtocolNegotiationTimeout();
+
         this.closeCause = cause;
         this.closeReason = reason;
 
@@ -317,6 +326,48 @@ public class TcpServerConnection implements ServerConnection {
 
     public boolean setHandshake() {
         return handshake.compareAndSet(false, true);
+    }
+
+    void scheduleProtocolNegotiationTimeout(long timeoutMillis) {
+        if (timeoutMillis <= 0 || protocolNegotiated.get() || !alive.get()) {
+            return;
+        }
+        try {
+            ScheduledFuture<?> future = connectionManager.getServer().scheduleDeferred(
+                    this::onProtocolNegotiationTimeout, timeoutMillis, TimeUnit.MILLISECONDS);
+            protocolNegotiationTimeoutFuture = future;
+            if (protocolNegotiated.get() || !alive.get()) {
+                future.cancel(false);
+            }
+        } catch (RejectedExecutionException e) {
+            if (connectionManager.getServer().isLive()) {
+                throw e;
+            }
+        }
+    }
+
+    public void onProtocolNegotiationComplete() {
+        if (protocolNegotiated.compareAndSet(false, true)) {
+            cancelProtocolNegotiationTimeout();
+        }
+    }
+
+    boolean isProtocolNegotiationTimedOut() {
+        return protocolNegotiationTimedOut;
+    }
+
+    private void onProtocolNegotiationTimeout() {
+        if (protocolNegotiated.compareAndSet(false, true)) {
+            protocolNegotiationTimedOut = true;
+            close("Protocol negotiation timed out", null);
+        }
+    }
+
+    private void cancelProtocolNegotiationTimeout() {
+        ScheduledFuture<?> future = protocolNegotiationTimeoutFuture;
+        if (future != null) {
+            future.cancel(false);
+        }
     }
 
     private void logClose() {

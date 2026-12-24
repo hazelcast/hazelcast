@@ -203,6 +203,14 @@ public final class ClusterProperty {
             = new HazelcastProperty("hazelcast.socket.connect.timeout.seconds", 10, SECONDS);
 
     /**
+     * Protocol negotiation timeout in seconds. A newly established or accepted
+     * server connection that does not complete protocol negotiation within this
+     * timeout is closed. Default is 10, 0 means infinite (no timeout).
+     */
+    public static final HazelcastProperty PROTOCOL_NEGOTIATION_TIMEOUT_SECONDS
+            = new HazelcastProperty("hazelcast.protocol.negotiation.timeout.seconds", 10, SECONDS);
+
+    /**
      * Socket set keep alive (SO_KEEPALIVE).
      */
     public static final HazelcastProperty SOCKET_KEEP_ALIVE

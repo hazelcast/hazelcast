@@ -124,8 +124,7 @@ public class UnifiedProtocolEncoder
                 }
             }
 
-            // Blocking avoids a busy loop, but outbound frames may accumulate until the connection is closed
-            // TODO: close stalled protocol negotiations - https://hazelcast.atlassian.net/browse/CTT-1426
+            // Blocking avoids a busy loop; stalled protocol negotiations are closed by the protocol negotiation timeout
             return encoderCanReplace ? CLEAN : BLOCKED;
         } finally {
             dst.flip();
