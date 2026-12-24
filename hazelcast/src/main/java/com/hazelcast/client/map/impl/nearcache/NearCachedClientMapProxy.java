@@ -228,7 +228,8 @@ public class NearCachedClientMapProxy<K, V> extends ClientMapProxy<K, V> {
         key = toNearCacheKey(key);
         InternalCompletableFuture<V> future;
         try {
-            future = super.putAsyncInternal(ttl, timeunit, maxIdle, maxIdleUnit, key, value);
+            future = invalidateOnCompletion(
+                    super.putAsyncInternal(ttl, timeunit, maxIdle, maxIdleUnit, key, value), key);
         } finally {
             invalidateNearCache(key);
         }
@@ -241,7 +242,8 @@ public class NearCachedClientMapProxy<K, V> extends ClientMapProxy<K, V> {
         key = toNearCacheKey(key);
         InternalCompletableFuture<Void> future;
         try {
-            future = super.setAsyncInternal(ttl, timeunit, maxIdle, maxIdleUnit, key, value);
+            future = invalidateOnCompletion(
+                    super.setAsyncInternal(ttl, timeunit, maxIdle, maxIdleUnit, key, value), key);
         } finally {
             invalidateNearCache(key);
         }
@@ -253,7 +255,7 @@ public class NearCachedClientMapProxy<K, V> extends ClientMapProxy<K, V> {
         key = toNearCacheKey(key);
         InternalCompletableFuture<V> future;
         try {
-            future = super.removeAsyncInternal(key);
+            future = invalidateOnCompletion(super.removeAsyncInternal(key), key);
         } finally {
             invalidateNearCache(key);
         }
@@ -265,7 +267,7 @@ public class NearCachedClientMapProxy<K, V> extends ClientMapProxy<K, V> {
         key = toNearCacheKey(key);
         InternalCompletableFuture<Boolean> future;
         try {
-            future = super.deleteAsyncInternal(key);
+            future = invalidateOnCompletion(super.deleteAsyncInternal(key), key);
         } finally {
             invalidateNearCache(key);
         }
@@ -502,10 +504,12 @@ public class NearCachedClientMapProxy<K, V> extends ClientMapProxy<K, V> {
     protected <R> InternalCompletableFuture<Map<K, R>> submitToKeysInternal(@Nonnull Set<K> objectKeys,
                                                                             @Nonnull Collection<Data> dataKeys,
                                                                             @Nonnull EntryProcessor<K, V, R> entryProcessor) {
+        Collection<?> nearCacheKeys = serializeKeys ? dataKeys : objectKeys;
         try {
-            return super.submitToKeysInternal(objectKeys, dataKeys, entryProcessor);
+            InternalCompletableFuture<Map<K, R>> future =
+                    super.submitToKeysInternal(objectKeys, dataKeys, entryProcessor);
+            return entryProcessor instanceof ReadOnly ? future : invalidateOnCompletion(future, nearCacheKeys);
         } finally {
-            Collection<?> nearCacheKeys = serializeKeys ? dataKeys : objectKeys;
             if (!(entryProcessor instanceof ReadOnly)) {
                 nearCacheKeys.forEach(this::invalidateNearCache);
             }
@@ -534,6 +538,9 @@ public class NearCachedClientMapProxy<K, V> extends ClientMapProxy<K, V> {
         InternalCompletableFuture future;
         try {
             future = super.submitToKeyInternal(key, entryProcessor);
+            if (!(entryProcessor instanceof ReadOnly)) {
+                invalidateOnCompletion(future, key);
+            }
         } finally {
             if (!(entryProcessor instanceof ReadOnly)) {
                 invalidateNearCache(key);
@@ -650,6 +657,25 @@ public class NearCachedClientMapProxy<K, V> extends ClientMapProxy<K, V> {
 
     private void invalidateNearCache(Object key) {
         nearCache.invalidate(key);
+    }
+
+    /**
+     * Invalidates the Near Cache again when an asynchronous write completes.
+     * <p>
+     * The invalidation done right after sending an async operation is not enough: a concurrent
+     * {@code get} on this client can fetch and cache the pre-write value while the operation is
+     * still in flight, and the invalidation published by the owner is not applied on the client
+     * that originated the write. Invalidating on completion removes such a stale entry.
+     */
+    private <T> InternalCompletableFuture<T> invalidateOnCompletion(InternalCompletableFuture<T> future,
+                                                                    Collection<?> keys) {
+        future.whenCompleteAsync((result, throwable) -> keys.forEach(this::invalidateNearCache));
+        return future;
+    }
+
+    private <T> InternalCompletableFuture<T> invalidateOnCompletion(InternalCompletableFuture<T> future, Object key) {
+        future.whenCompleteAsync((result, throwable) -> invalidateNearCache(key));
+        return future;
     }
 
     private void registerInvalidationListener() {

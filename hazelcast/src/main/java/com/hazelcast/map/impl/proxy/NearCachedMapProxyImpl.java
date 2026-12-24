@@ -211,7 +211,8 @@ public class NearCachedMapProxyImpl<K, V> extends MapProxyImpl<K, V> {
                                                                long maxIdle, TimeUnit maxIdleUnit) {
         key = toNearCacheKeyWithStrategy(key);
         try {
-            return super.putAsyncInternal(key, valueData, ttl, ttlUnit, maxIdle, maxIdleUnit);
+            return invalidateOnCompletion(
+                    super.putAsyncInternal(key, valueData, ttl, ttlUnit, maxIdle, maxIdleUnit), key);
         } finally {
             invalidateNearCache(key);
         }
@@ -223,7 +224,8 @@ public class NearCachedMapProxyImpl<K, V> extends MapProxyImpl<K, V> {
                                                                        long maxIdle, TimeUnit maxIdleUnit) {
         key = toNearCacheKeyWithStrategy(key);
         try {
-            return super.putIfAbsentAsyncInternal(key, valueData, ttl, ttlUnit, maxIdle, maxIdleUnit);
+            return invalidateOnCompletion(
+                    super.putIfAbsentAsyncInternal(key, valueData, ttl, ttlUnit, maxIdle, maxIdleUnit), key);
         } finally {
             // If the operation is retried, the return value can be wrong.
             // Consider: key k isn't present. We do putIfAbsent(k, v). The operation puts the value, updates
@@ -240,7 +242,8 @@ public class NearCachedMapProxyImpl<K, V> extends MapProxyImpl<K, V> {
                                                                long maxIdle, TimeUnit maxIdleUnit) {
         key = toNearCacheKeyWithStrategy(key);
         try {
-            return super.setAsyncInternal(key, valueData, ttl, ttlUnit, maxIdle, maxIdleUnit);
+            return invalidateOnCompletion(
+                    super.setAsyncInternal(key, valueData, ttl, ttlUnit, maxIdle, maxIdleUnit), key);
         } finally {
             invalidateNearCache(key);
         }
@@ -383,7 +386,7 @@ public class NearCachedMapProxyImpl<K, V> extends MapProxyImpl<K, V> {
     protected InternalCompletableFuture<Data> removeAsyncInternal(Object key) {
         key = toNearCacheKeyWithStrategy(key);
         try {
-            return super.removeAsyncInternal(key);
+            return invalidateOnCompletion(super.removeAsyncInternal(key), key);
         } finally {
             invalidateNearCache(key);
         }
@@ -393,7 +396,7 @@ public class NearCachedMapProxyImpl<K, V> extends MapProxyImpl<K, V> {
     protected InternalCompletableFuture<Data> deleteAsyncInternal(Object key) {
         key = toNearCacheKeyWithStrategy(key);
         try {
-            return super.deleteAsyncInternal(key);
+            return invalidateOnCompletion(super.deleteAsyncInternal(key), key);
         } finally {
             invalidateNearCache(key);
         }
@@ -531,7 +534,8 @@ public class NearCachedMapProxyImpl<K, V> extends MapProxyImpl<K, V> {
     public InternalCompletableFuture<Data> executeOnKeyInternal(Object key, EntryProcessor entryProcessor) {
         final Object nearCacheKey = toNearCacheKeyWithStrategy(key);
         try {
-            return super.executeOnKeyInternal(nearCacheKey, entryProcessor);
+            InternalCompletableFuture<Data> future = super.executeOnKeyInternal(nearCacheKey, entryProcessor);
+            return entryProcessor instanceof ReadOnly ? future : invalidateOnCompletion(future, nearCacheKey);
         } finally {
             if (!(entryProcessor instanceof ReadOnly)) {
                 invalidateNearCache(nearCacheKey);
@@ -546,10 +550,11 @@ public class NearCachedMapProxyImpl<K, V> extends MapProxyImpl<K, V> {
         if (serializeKeys) {
             toDataCollectionWithNonNullKeyValidation(keys, dataKeys);
         }
+        Set<?> ncKeys = serializeKeys ? dataKeys : keys;
         try {
-            return super.submitToKeysInternal(keys, dataKeys, entryProcessor);
+            InternalCompletableFuture<Map<K, R>> future = super.submitToKeysInternal(keys, dataKeys, entryProcessor);
+            return entryProcessor instanceof ReadOnly ? future : invalidateOnCompletion(future, ncKeys);
         } finally {
-            Set<?> ncKeys = serializeKeys ? dataKeys : keys;
             if (!(entryProcessor instanceof ReadOnly)) {
                 for (Object key : ncKeys) {
                     invalidateNearCache(key);
@@ -589,6 +594,30 @@ public class NearCachedMapProxyImpl<K, V> extends MapProxyImpl<K, V> {
             return;
         }
         nearCache.invalidate(key);
+    }
+
+    /**
+     * Invalidates the Near Cache again when an asynchronous write completes.
+     * <p>
+     * The invalidation done right after sending an async operation is not enough: a concurrent
+     * {@code get} on this member can fetch and cache the pre-write value while the operation is
+     * still in flight, and the invalidation published by the owner is not applied on the member
+     * that originated the write. Invalidating on completion removes such a stale entry.
+     */
+    private <T> InternalCompletableFuture<T> invalidateOnCompletion(InternalCompletableFuture<T> future,
+                                                                    Collection<?> keys) {
+        future.whenCompleteAsync((result, throwable) -> {
+            for (Object key : keys) {
+                invalidateNearCache(key);
+            }
+        }, ConcurrencyUtil.getDefaultAsyncExecutor());
+        return future;
+    }
+
+    private <T> InternalCompletableFuture<T> invalidateOnCompletion(InternalCompletableFuture<T> future, Object key) {
+        future.whenCompleteAsync((result, throwable) -> invalidateNearCache(key),
+                ConcurrencyUtil.getDefaultAsyncExecutor());
+        return future;
     }
 
     private Object tryPublishReserved(Object key, Object value, long reservationId) {
