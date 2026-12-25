@@ -57,6 +57,7 @@ import com.hazelcast.collection.impl.txncollection.operations.CollectionTxnAddBa
 import com.hazelcast.collection.impl.txncollection.operations.CollectionTxnAddOperation;
 import com.hazelcast.collection.impl.txncollection.operations.CollectionTxnRemoveBackupOperation;
 import com.hazelcast.collection.impl.txncollection.operations.CollectionTxnRemoveOperation;
+import com.hazelcast.collection.impl.txncollection.operations.CollectionTxnSizeOperation;
 import com.hazelcast.collection.impl.txnqueue.QueueTransactionLogRecord;
 import com.hazelcast.internal.serialization.DataSerializerHook;
 import com.hazelcast.internal.serialization.impl.ArrayDataSerializableFactory;
@@ -129,6 +130,8 @@ public class CollectionDataSerializerHook implements DataSerializerHook {
     public static final int COLLECTION_MERGE = 45;
     public static final int COLLECTION_MERGE_BACKUP = 46;
 
+    public static final int COLLECTION_TXN_SIZE = 47;
+
     @Override
     public int getFactoryId() {
         return F_ID;
@@ -137,7 +140,7 @@ public class CollectionDataSerializerHook implements DataSerializerHook {
     @Override
     public DataSerializableFactory createFactory() {
         //noinspection unchecked
-        Supplier<IdentifiedDataSerializable>[] constructors = new Supplier[COLLECTION_MERGE_BACKUP + 1];
+        Supplier<IdentifiedDataSerializable>[] constructors = new Supplier[COLLECTION_TXN_SIZE + 1];
 
         constructors[COLLECTION_ADD] = CollectionAddOperation::new;
         constructors[COLLECTION_ADD_BACKUP] = CollectionAddBackupOperation::new;
@@ -186,6 +189,7 @@ public class CollectionDataSerializerHook implements DataSerializerHook {
         constructors[QUEUE_TRANSACTION_LOG_RECORD] = QueueTransactionLogRecord::new;
         constructors[COLLECTION_MERGE] = CollectionMergeOperation::new;
         constructors[COLLECTION_MERGE_BACKUP] = CollectionMergeBackupOperation::new;
+        constructors[COLLECTION_TXN_SIZE] = CollectionTxnSizeOperation::new;
 
         return new ArrayDataSerializableFactory(constructors);
     }

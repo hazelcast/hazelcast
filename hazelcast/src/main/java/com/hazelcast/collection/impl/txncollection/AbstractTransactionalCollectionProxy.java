@@ -17,11 +17,14 @@
 package com.hazelcast.collection.impl.txncollection;
 
 import com.hazelcast.collection.impl.collection.CollectionItem;
+import com.hazelcast.collection.impl.collection.operations.CollectionOperation;
 import com.hazelcast.collection.impl.collection.operations.CollectionSizeOperation;
 import com.hazelcast.collection.impl.txncollection.operations.CollectionReserveAddOperation;
 import com.hazelcast.collection.impl.txncollection.operations.CollectionReserveRemoveOperation;
 import com.hazelcast.collection.impl.txncollection.operations.CollectionTxnAddOperation;
 import com.hazelcast.collection.impl.txncollection.operations.CollectionTxnRemoveOperation;
+import com.hazelcast.collection.impl.txncollection.operations.CollectionTxnSizeOperation;
+import com.hazelcast.internal.cluster.Versions;
 import com.hazelcast.internal.serialization.Data;
 import com.hazelcast.spi.impl.NodeEngine;
 import com.hazelcast.spi.impl.operationservice.OperationService;
@@ -147,7 +150,11 @@ public abstract class AbstractTransactionalCollectionProxy<S extends RemoteServi
         checkTransactionActive();
 
         try {
-            CollectionSizeOperation operation = new CollectionSizeOperation(name);
+            // Since 5.8, items reserved for removal stay in the backing collection until commit,
+            // so the partition owner has to exclude this transaction's pending removals.
+            CollectionOperation operation = isClusterVersionGreaterOrEqual(Versions.V6_0)
+                    ? new CollectionTxnSizeOperation(name, tx.getTxnId())
+                    : new CollectionSizeOperation(name);
             Future<Integer> future = operationService.invokeOnPartition(getServiceName(), operation, partitionId);
             Integer size = future.get();
             return size + getCollection().size();
