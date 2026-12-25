@@ -50,7 +50,7 @@ public class TransactionalSetProxy<E>
         checkObjectNotNull(e);
 
         Data value = getNodeEngine().toData(e);
-        if (!getCollection().add(new CollectionItem(INVALID_ITEM_ID, value))) {
+        if (getCollection().contains(new CollectionItem(INVALID_ITEM_ID, value))) {
             return false;
         }
 
@@ -62,6 +62,7 @@ public class TransactionalSetProxy<E>
                 if (!itemIdSet.add(itemId)) {
                     throw new TransactionException("Duplicate itemId: " + itemId);
                 }
+                getCollection().add(new CollectionItem(itemId, value));
                 CollectionTxnAddOperation op = new CollectionTxnAddOperation(name, itemId, value);
                 putToRecord(op);
                 return true;
