@@ -18,7 +18,7 @@ package com.hazelcast.collection.impl.txncollection.operations;
 
 import com.hazelcast.collection.impl.collection.CollectionContainer;
 import com.hazelcast.collection.impl.collection.CollectionDataSerializerHook;
-import com.hazelcast.collection.impl.collection.operations.CollectionOperation;
+import com.hazelcast.collection.impl.collection.operations.CollectionBackupAwareOperation;
 import com.hazelcast.internal.util.UUIDSerializationUtil;
 import com.hazelcast.nio.ObjectDataInput;
 import com.hazelcast.nio.ObjectDataOutput;
@@ -26,7 +26,7 @@ import com.hazelcast.nio.ObjectDataOutput;
 import java.io.IOException;
 import java.util.UUID;
 
-public class CollectionTransactionRollbackOperation extends CollectionOperation {
+public class CollectionTransactionRollbackOperation extends CollectionBackupAwareOperation {
 
     private UUID transactionId;
 
@@ -36,6 +36,16 @@ public class CollectionTransactionRollbackOperation extends CollectionOperation 
     public CollectionTransactionRollbackOperation(String name, UUID transactionId) {
         super(name);
         this.transactionId = transactionId;
+    }
+
+    @Override
+    public boolean shouldBackup() {
+        return true;
+    }
+
+    @Override
+    public CollectionTransactionRollbackBackupOperation getBackupOperation() {
+        return new CollectionTransactionRollbackBackupOperation(name, transactionId);
     }
 
     @Override
