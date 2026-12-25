@@ -16,19 +16,27 @@
 
 package com.hazelcast.collection.impl.collection;
 
+import com.hazelcast.internal.cluster.Versions;
 import com.hazelcast.internal.util.UUIDSerializationUtil;
 import com.hazelcast.nio.ObjectDataInput;
 import com.hazelcast.nio.ObjectDataOutput;
 import com.hazelcast.internal.serialization.Data;
+import com.hazelcast.nio.serialization.impl.Versioned;
 
 import java.io.IOException;
 import java.util.Objects;
 import java.util.UUID;
 
-public class TxCollectionItem extends CollectionItem {
+public class TxCollectionItem extends CollectionItem implements Versioned {
 
     private UUID transactionId;
     private boolean removeOperation;
+    /**
+     * {@code true} if this remove reservation keeps the item in the backing
+     * collection until commit (introduced in 5.8), {@code false} if the item
+     * was removed from the backing collection when the reservation was made.
+     */
+    private boolean deferredRemove;
 
     public TxCollectionItem() {
     }
@@ -61,6 +69,15 @@ public class TxCollectionItem extends CollectionItem {
         return this;
     }
 
+    public boolean isDeferredRemove() {
+        return deferredRemove;
+    }
+
+    public TxCollectionItem setDeferredRemove(boolean deferredRemove) {
+        this.deferredRemove = deferredRemove;
+        return this;
+    }
+
     @Override
     public int getClassId() {
         return CollectionDataSerializerHook.TX_COLLECTION_ITEM;
@@ -71,6 +88,9 @@ public class TxCollectionItem extends CollectionItem {
         super.writeData(out);
         UUIDSerializationUtil.writeUUID(out, transactionId);
         out.writeBoolean(removeOperation);
+        if (out.getVersion().isGreaterOrEqual(Versions.V6_0)) {
+            out.writeBoolean(deferredRemove);
+        }
     }
 
     @Override
@@ -78,6 +98,9 @@ public class TxCollectionItem extends CollectionItem {
         super.readData(in);
         transactionId = UUIDSerializationUtil.readUUID(in);
         removeOperation = in.readBoolean();
+        if (in.getVersion().isGreaterOrEqual(Versions.V6_0)) {
+            deferredRemove = in.readBoolean();
+        }
     }
 
     @Override

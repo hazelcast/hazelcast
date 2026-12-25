@@ -137,6 +137,19 @@ public class ListContainer extends CollectionContainer {
     }
 
     @Override
+    protected void restoreRemovedItem(CollectionItem item) {
+        ListIterator<CollectionItem> iterator = getCollection().listIterator();
+        while (iterator.hasNext()) {
+            CollectionItem collectionItem = iterator.next();
+            if (item.getItemId() < collectionItem.getItemId()) {
+                iterator.previous();
+                break;
+            }
+        }
+        iterator.add(item);
+    }
+
+    @Override
     public List<CollectionItem> getCollection() {
         if (itemList == null) {
             if (itemMap != null && !itemMap.isEmpty()) {

@@ -17,11 +17,13 @@
 package com.hazelcast.collection.impl.collection;
 
 import com.hazelcast.config.CollectionConfig;
+import com.hazelcast.internal.cluster.Versions;
 import com.hazelcast.logging.ILogger;
 import com.hazelcast.nio.ObjectDataInput;
 import com.hazelcast.nio.ObjectDataOutput;
 import com.hazelcast.internal.serialization.Data;
 import com.hazelcast.nio.serialization.IdentifiedDataSerializable;
+import com.hazelcast.nio.serialization.impl.Versioned;
 import com.hazelcast.spi.impl.NodeEngine;
 import com.hazelcast.transaction.TransactionException;
 
@@ -29,6 +31,7 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
@@ -38,7 +41,7 @@ import java.util.UUID;
 import static com.hazelcast.internal.util.MapUtil.createHashMap;
 
 @SuppressWarnings("checkstyle:methodcount")
-public abstract class CollectionContainer implements IdentifiedDataSerializable {
+public abstract class CollectionContainer implements IdentifiedDataSerializable, Versioned {
 
     public static final int INVALID_ITEM_ID = -1;
 
@@ -194,12 +197,32 @@ public abstract class CollectionContainer implements IdentifiedDataSerializable 
      */
 
     public Long reserveAdd(UUID transactionId, Data value) {
-        if (value != null && getCollection().contains(new CollectionItem(INVALID_ITEM_ID, value))) {
+        if (value != null && !canReserveAdd(transactionId, value)) {
             return null;
         }
         final long itemId = nextId();
         txMap.put(itemId, new TxCollectionItem(itemId, null, transactionId, false));
         return itemId;
+    }
+
+    /**
+     * A value can be reserved for addition if no value-equal item exists in the backing
+     * collection, unless that item is already reserved for removal by the same transaction.
+     */
+    private boolean canReserveAdd(UUID transactionId, Data value) {
+        if (!getCollection().contains(new CollectionItem(INVALID_ITEM_ID, value))) {
+            return true;
+        }
+        for (CollectionItem item : getCollection()) {
+            if (value.equals(item.getValue())) {
+                TxCollectionItem txItem = txMap.get(item.getItemId());
+                if (txItem == null || !txItem.isRemoveOperation()
+                        || !transactionId.equals(txItem.getTransactionId())) {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 
     public void reserveAddBackup(long itemId, UUID transactionId) {
@@ -211,7 +234,14 @@ public abstract class CollectionContainer implements IdentifiedDataSerializable 
         }
     }
 
-    public CollectionItem reserveRemove(long reservedItemId, Data value, UUID transactionId) {
+    /**
+     * Reserves an item for removal within the given transaction.
+     *
+     * @param deferredRemove if {@code true}, the item stays in the backing collection until
+     *                       commit; if {@code false}, the legacy (pre-5.8) behaviour is used and
+     *                       the item is removed from the backing collection immediately
+     */
+    public CollectionItem reserveRemove(long reservedItemId, Data value, UUID transactionId, boolean deferredRemove) {
         final Iterator<CollectionItem> iterator = getCollection().iterator();
         while (iterator.hasNext()) {
             final CollectionItem item = iterator.next();
@@ -220,9 +250,13 @@ public abstract class CollectionContainer implements IdentifiedDataSerializable 
                 continue;
             }
             if (value.equals(item.getValue())) {
+                if (!deferredRemove) {
+                    iterator.remove();
+                }
                 txMap.put(item.getItemId(), new TxCollectionItem(item)
                         .setTransactionId(transactionId)
-                        .setRemoveOperation(true));
+                        .setRemoveOperation(true)
+                        .setDeferredRemove(deferredRemove));
                 return item;
             }
         }
@@ -232,13 +266,56 @@ public abstract class CollectionContainer implements IdentifiedDataSerializable 
         return null;
     }
 
+    /**
+     * Each replica picks the reservation mode from its local cluster version. Primary and
+     * backup modes may differ: each replica's item presence stays consistent with its own
+     * recorded mode, and backup commit removes the item in both modes.
+     */
     public void reserveRemoveBackup(long itemId, UUID transactionId) {
-        final CollectionItem item = getMap().get(itemId);
+        boolean deferredRemove = isDeferredRemoveEnabled();
+        final CollectionItem item = deferredRemove ? getMap().get(itemId) : getMap().remove(itemId);
         if (item == null) {
             throw new TransactionException("Transaction reservation failed on backup member. "
                     + "Reservation item ID: " + itemId);
         }
-        txMap.put(itemId, new TxCollectionItem(item).setTransactionId(transactionId).setRemoveOperation(true));
+        txMap.put(itemId, new TxCollectionItem(item)
+                .setTransactionId(transactionId)
+                .setRemoveOperation(true)
+                .setDeferredRemove(deferredRemove));
+    }
+
+    /**
+     * Since 5.8, items reserved for removal stay in the backing collection until commit.
+     */
+    public boolean isDeferredRemoveEnabled() {
+        return nodeEngine.getClusterService().getClusterVersion().isGreaterOrEqual(Versions.V6_0);
+    }
+
+    /**
+     * Returns the size of the backing collection as seen by the given transaction,
+     * i.e. excluding items which are still present but reserved for removal by it.
+     * Items removed concurrently by non-transactional operations are not subtracted twice.
+     */
+    public int txnSize(UUID transactionId) {
+        Set<Long> reservedForRemoval = null;
+        for (TxCollectionItem txItem : txMap.values()) {
+            if (txItem.isRemoveOperation() && transactionId.equals(txItem.getTransactionId())) {
+                if (reservedForRemoval == null) {
+                    reservedForRemoval = new HashSet<>();
+                }
+                reservedForRemoval.add(txItem.getItemId());
+            }
+        }
+        int size = size();
+        if (reservedForRemoval == null) {
+            return size;
+        }
+        for (CollectionItem item : getCollection()) {
+            if (reservedForRemoval.contains(item.getItemId())) {
+                size--;
+            }
+        }
+        return size;
     }
 
     public void ensureReserve(long itemId) {
@@ -263,9 +340,14 @@ public abstract class CollectionContainer implements IdentifiedDataSerializable 
     }
 
     public void rollbackRemove(long itemId) {
-        if (txMap.remove(itemId) == null) {
+        TxCollectionItem txItem = txMap.remove(itemId);
+        if (txItem == null) {
             logger.warning("Transaction log cannot be found for rolling back 'remove()' operation."
                     + " Missing log item ID: " + itemId);
+            return;
+        }
+        if (!txItem.isDeferredRemove()) {
+            restoreRemovedItem(new CollectionItem(itemId, txItem.getValue()));
         }
     }
 
@@ -274,6 +356,14 @@ public abstract class CollectionContainer implements IdentifiedDataSerializable 
             logger.warning("Transaction log cannot be found for rolling back 'remove()' operation on backup member."
                     + " Missing log item ID: " + itemId);
         }
+    }
+
+    /**
+     * Restores an item which was removed from the backing collection by a legacy
+     * (non-deferred) remove reservation.
+     */
+    protected void restoreRemovedItem(CollectionItem item) {
+        getCollection().add(item);
     }
 
     public void commitAdd(long itemId, Data value) {
@@ -293,9 +383,12 @@ public abstract class CollectionContainer implements IdentifiedDataSerializable 
     }
 
     public CollectionItem commitRemove(long itemId) {
-        if (txMap.remove(itemId) == null) {
+        TxCollectionItem txItem = txMap.remove(itemId);
+        if (txItem == null) {
             logger.warning("Transaction log cannot be found for committing 'remove()' operation."
                     + " Missing log item ID: " + itemId);
+        } else if (!txItem.isDeferredRemove()) {
+            return txItem;
         }
         final Iterator<CollectionItem> iterator = getCollection().iterator();
         while (iterator.hasNext()) {
@@ -325,6 +418,9 @@ public abstract class CollectionContainer implements IdentifiedDataSerializable 
             final TxCollectionItem txItem = iterator.next();
             if (transactionId.equals(txItem.getTransactionId())) {
                 iterator.remove();
+                if (txItem.isRemoveOperation() && !txItem.isDeferredRemove()) {
+                    restoreRemovedItem(new CollectionItem(txItem.getItemId(), txItem.getValue()));
+                }
             }
         }
     }
