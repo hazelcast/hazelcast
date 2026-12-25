@@ -18,9 +18,12 @@ package com.hazelcast.collection.impl.txnlist;
 
 import com.hazelcast.cluster.Member;
 import com.hazelcast.collection.IList;
+import com.hazelcast.collection.ISet;
 import com.hazelcast.config.Config;
 import com.hazelcast.core.HazelcastInstance;
+import com.hazelcast.transaction.HazelcastXAResource;
 import com.hazelcast.transaction.TransactionalList;
+import com.hazelcast.transaction.impl.xa.SerializableXID;
 import com.hazelcast.test.HazelcastParallelClassRunner;
 import com.hazelcast.test.HazelcastTestSupport;
 import com.hazelcast.test.TestHazelcastInstanceFactory;
@@ -32,10 +35,14 @@ import org.junit.Test;
 import org.junit.experimental.categories.Category;
 import org.junit.runner.RunWith;
 
+import javax.transaction.xa.XAResource;
+import javax.transaction.xa.Xid;
+import java.util.ArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
 
+import static java.util.Arrays.asList;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
@@ -227,6 +234,57 @@ public class TransactionListTest extends HazelcastTestSupport {
         assertTrueEventually(() -> assertEquals(1, list2.size()));
 
         assertTrueAllTheTime(() -> assertEquals(1, list2.size()), 3);
+    }
+
+    @Test
+    public void testPreparedRollback_backupRestoresRemovedListItem_afterOwnerTermination() throws Exception {
+        TestHazelcastInstanceFactory factory = createHazelcastInstanceFactory(2);
+        HazelcastInstance coordinator = factory.newHazelcastInstance();
+        HazelcastInstance owner = factory.newHazelcastInstance();
+        warmUpPartitions(coordinator, owner);
+
+        String name = generateKeyOwnedBy(owner);
+        coordinator.getList(name).addAll(asList("A", "B", "C"));
+        waitAllForSafeState(coordinator, owner);
+
+        HazelcastXAResource xaResource = coordinator.getXAResource();
+        Xid xid = new SerializableXID(42, "listGlobalTxnId".getBytes(), "branchQualifier".getBytes());
+        xaResource.start(xid, XAResource.TMNOFLAGS);
+        assertTrue(xaResource.getTransactionContext().getList(name).remove("B"));
+        xaResource.end(xid, XAResource.TMSUCCESS);
+        xaResource.prepare(xid);
+        xaResource.rollback(xid);
+
+        owner.getLifecycleService().terminate();
+
+        IList<String> list = coordinator.getList(name);
+        assertEquals(asList("A", "B", "C"), new ArrayList<>(list));
+    }
+
+    @Test
+    public void testPreparedRollback_backupRestoresRemovedSetItem_afterOwnerTermination() throws Exception {
+        TestHazelcastInstanceFactory factory = createHazelcastInstanceFactory(2);
+        HazelcastInstance coordinator = factory.newHazelcastInstance();
+        HazelcastInstance owner = factory.newHazelcastInstance();
+        warmUpPartitions(coordinator, owner);
+
+        String name = generateKeyOwnedBy(owner);
+        coordinator.getSet(name).addAll(asList("A", "B", "C"));
+        waitAllForSafeState(coordinator, owner);
+
+        HazelcastXAResource xaResource = coordinator.getXAResource();
+        Xid xid = new SerializableXID(42, "setGlobalTxnId".getBytes(), "branchQualifier".getBytes());
+        xaResource.start(xid, XAResource.TMNOFLAGS);
+        assertTrue(xaResource.getTransactionContext().getSet(name).remove("B"));
+        xaResource.end(xid, XAResource.TMSUCCESS);
+        xaResource.prepare(xid);
+        xaResource.rollback(xid);
+
+        owner.getLifecycleService().terminate();
+
+        ISet<String> set = coordinator.getSet(name);
+        assertEquals(3, set.size());
+        assertTrue(set.contains("B"));
     }
 
 }
