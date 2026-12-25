@@ -55,6 +55,7 @@ import com.hazelcast.internal.serialization.impl.portable.PortableContext;
 import com.hazelcast.internal.serialization.impl.portable.PortableContextImpl;
 import com.hazelcast.internal.serialization.impl.portable.PortableHookLoader;
 import com.hazelcast.internal.serialization.impl.portable.PortableSerializer;
+import com.hazelcast.logging.Logger;
 import com.hazelcast.nio.ObjectDataInput;
 import com.hazelcast.nio.serialization.ClassDefinition;
 import com.hazelcast.nio.serialization.ClassNameFilter;
@@ -66,6 +67,8 @@ import com.hazelcast.nio.serialization.HazelcastSerializationException;
 import com.hazelcast.nio.serialization.Portable;
 import com.hazelcast.nio.serialization.PortableFactory;
 import com.hazelcast.partition.PartitioningStrategy;
+import com.hazelcast.spi.properties.ClusterProperty;
+import com.hazelcast.spi.properties.HazelcastProperties;
 
 import javax.annotation.Nonnull;
 import java.io.Externalizable;
@@ -166,13 +169,21 @@ public class SerializationServiceV1 extends AbstractSerializationService {
         portableSerializer = new PortableSerializer(portableContext, loader.getFactories());
         portableSerializerAdapter = createSerializerAdapter(portableSerializer);
 
-        javaSerializerAdapter = createSerializerAdapter(
-                new JavaSerializer(builder.enableSharedObject, builder.enableCompression, builder.classNameSerializationFilter)
-        );
+        HazelcastProperties properties = getHazelcastProperties();
+        boolean reportDefaultJavaSerialization = properties != null
+                && properties.getBoolean(ClusterProperty.SERIALIZATION_JAVA_DEFAULT_SERIALIZATION_REPORT);
+        boolean disableDefaultJavaSerialization = properties != null
+                && properties.getBoolean(ClusterProperty.SERIALIZATION_JAVA_DEFAULT_SERIALIZATION_DISABLE);
+        javaSerializerAdapter = createSerializerAdapter(new JavaSerializer(builder.enableSharedObject,
+                builder.enableCompression, builder.classNameSerializationFilter, reportDefaultJavaSerialization,
+                disableDefaultJavaSerialization, Logger.getLogger(SerializationServiceV1.class)));
         javaExternalizableAdapter = createSerializerAdapter(
                 new JavaDefaultSerializers.ExternalizableSerializer(
                     builder.enableCompression,
-                    builder.classNameSerializationFilter
+                    builder.classNameSerializationFilter,
+                    reportDefaultJavaSerialization,
+                    disableDefaultJavaSerialization,
+                    Logger.getLogger(SerializationServiceV1.class)
                 )
         );
         registerConstantSerializers(builder.isCompatibility());
