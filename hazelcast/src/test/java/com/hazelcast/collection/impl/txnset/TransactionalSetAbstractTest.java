@@ -177,4 +177,78 @@ public abstract class TransactionalSetAbstractTest extends HazelcastTestSupport 
         context.rollbackTransaction();
         assertEquals(1, set.size());
     }
+
+    @Test
+    public void testRemoveThenAddSameElement_withinTxn() {
+        set.add(ELEMENT);
+
+        TransactionContext context = local.newTransactionContext();
+        context.beginTransaction();
+        TransactionalSet<Object> txnSet = context.getSet(setName);
+        assertTrue(txnSet.remove(ELEMENT));
+        assertEquals(0, txnSet.size());
+        assertTrue(txnSet.add(ELEMENT));
+        assertEquals(1, txnSet.size());
+        assertEquals(1, set.size());
+
+        context.commitTransaction();
+        assertEquals(1, set.size());
+        assertTrue(set.contains(ELEMENT));
+    }
+
+    @Test
+    public void testRemoveThenAddSameElement_rollback() {
+        set.add(ELEMENT);
+
+        TransactionContext context = local.newTransactionContext();
+        context.beginTransaction();
+        TransactionalSet<Object> txnSet = context.getSet(setName);
+        assertTrue(txnSet.remove(ELEMENT));
+        assertTrue(txnSet.add(ELEMENT));
+        context.rollbackTransaction();
+
+        assertEquals(1, set.size());
+        assertTrue(set.contains(ELEMENT));
+
+        // no reservation may be left behind by the rolled back transaction
+        TransactionContext nextContext = local.newTransactionContext();
+        nextContext.beginTransaction();
+        assertTrue(nextContext.getSet(setName).remove(ELEMENT));
+        nextContext.commitTransaction();
+        assertEquals(0, set.size());
+    }
+
+    @Test
+    public void testAddThenRemoveSameElement_withinTxn() {
+        set.add(ELEMENT);
+
+        TransactionContext context = local.newTransactionContext();
+        context.beginTransaction();
+        TransactionalSet<Object> txnSet = context.getSet(setName);
+        assertTrue(txnSet.add("other"));
+        assertEquals(2, txnSet.size());
+        assertTrue(txnSet.remove("other"));
+        assertEquals(1, txnSet.size());
+
+        context.commitTransaction();
+        assertEquals(1, set.size());
+        assertTrue(set.contains(ELEMENT));
+        assertFalse(set.contains("other"));
+    }
+
+    @Test
+    public void testFailedAddOfExistingElement_doesNotCorruptTxnState() {
+        set.add(ELEMENT);
+
+        TransactionContext context = local.newTransactionContext();
+        context.beginTransaction();
+        TransactionalSet<Object> txnSet = context.getSet(setName);
+        assertFalse(txnSet.add(ELEMENT));
+        assertEquals(1, txnSet.size());
+        assertTrue(txnSet.remove(ELEMENT));
+        assertEquals(0, txnSet.size());
+
+        context.commitTransaction();
+        assertEquals(0, set.size());
+    }
 }

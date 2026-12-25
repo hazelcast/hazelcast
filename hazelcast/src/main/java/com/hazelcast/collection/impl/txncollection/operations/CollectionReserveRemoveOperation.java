@@ -55,7 +55,8 @@ public class CollectionReserveRemoveOperation extends CollectionOperation implem
     @Override
     public void run() throws Exception {
         CollectionContainer collectionContainer = getOrCreateContainer();
-        response = collectionContainer.reserveRemove(reservedItemId, value, transactionId);
+        response = collectionContainer.reserveRemove(reservedItemId, value, transactionId,
+                collectionContainer.isDeferredRemoveEnabled());
     }
 
     @Override
