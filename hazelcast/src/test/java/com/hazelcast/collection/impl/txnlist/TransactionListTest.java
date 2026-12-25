@@ -20,6 +20,7 @@ import com.hazelcast.cluster.Member;
 import com.hazelcast.collection.IList;
 import com.hazelcast.config.Config;
 import com.hazelcast.core.HazelcastInstance;
+import com.hazelcast.internal.cluster.Versions;
 import com.hazelcast.transaction.TransactionalList;
 import com.hazelcast.test.HazelcastParallelClassRunner;
 import com.hazelcast.test.HazelcastTestSupport;
@@ -28,14 +29,18 @@ import com.hazelcast.test.annotation.ParallelJVMTest;
 import com.hazelcast.test.annotation.QuickTest;
 import com.hazelcast.transaction.TransactionContext;
 import com.hazelcast.transaction.TransactionOptions;
+import com.hazelcast.version.Version;
 import org.junit.Test;
 import org.junit.experimental.categories.Category;
 import org.junit.runner.RunWith;
 
+import java.util.ArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
 
+import static com.hazelcast.test.Accessors.getNode;
+import static java.util.Arrays.asList;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
@@ -229,9 +234,8 @@ public class TransactionListTest extends HazelcastTestSupport {
     }
 
     // -------------------------------------------------------------------------
-    // Tests for issue #26472: TransactionalList.remove() must not affect the
-    // backing IList before commitTransaction() is called.
-    // All tests below are EXPECTED TO FAIL until the fix is applied.
+    // Tests for issue #26472: since cluster version 5.8, TransactionalList.remove()
+    // must not affect the backing IList before commitTransaction() is called.
     // -------------------------------------------------------------------------
 
     @Test
@@ -391,6 +395,329 @@ public class TransactionListTest extends HazelcastTestSupport {
         assertEquals("backing list size must be 1 after commit", 1, list.size());
         assertFalse("backing list must not contain 'initial' after commit", list.contains("initial"));
         assertTrue("backing list must contain 'transactionalAdd' after commit", list.contains("transactionalAdd"));
+    }
+
+    @Test
+    public void testSize_whenSoleItemRemoved() {
+        HazelcastInstance instance = createHazelcastInstance();
+        String name = randomString();
+        IList<String> list = instance.getList(name);
+        list.add("A");
+
+        TransactionContext context = instance.newTransactionContext();
+        context.beginTransaction();
+        TransactionalList<String> txList = context.getList(name);
+        assertTrue(txList.remove("A"));
+
+        assertEquals(0, txList.size());
+        assertEquals(1, list.size());
+        context.commitTransaction();
+        assertEquals(0, list.size());
+    }
+
+    @Test
+    public void testSize_whenBackingItemRemovedAndNewItemAdded() {
+        HazelcastInstance instance = createHazelcastInstance();
+        String name = randomString();
+        IList<String> list = instance.getList(name);
+        list.add("initial");
+
+        TransactionContext context = instance.newTransactionContext();
+        context.beginTransaction();
+        TransactionalList<String> txList = context.getList(name);
+        txList.add("new");
+        assertEquals(2, txList.size());
+        txList.remove("initial");
+
+        assertEquals(1, txList.size());
+        context.commitTransaction();
+        assertEquals(asList("new"), new ArrayList<>(list));
+    }
+
+    @Test
+    public void testSize_whenItemAddedAndRemovedInSameTransaction() {
+        HazelcastInstance instance = createHazelcastInstance();
+        String name = randomString();
+        IList<String> list = instance.getList(name);
+        list.add("initial");
+
+        TransactionContext context = instance.newTransactionContext();
+        context.beginTransaction();
+        TransactionalList<String> txList = context.getList(name);
+        assertTrue(txList.add("new"));
+        assertTrue(txList.remove("new"));
+
+        assertEquals(1, txList.size());
+        context.commitTransaction();
+        assertEquals(asList("initial"), new ArrayList<>(list));
+    }
+
+    @Test
+    public void testSize_notDoubleSubtracted_whenReservedItemRemovedNonTransactionally() {
+        HazelcastInstance instance = createHazelcastInstance();
+        String name = randomString();
+        IList<String> list = instance.getList(name);
+        list.add("A");
+        list.add("B");
+
+        TransactionContext context = instance.newTransactionContext();
+        context.beginTransaction();
+        TransactionalList<String> txList = context.getList(name);
+        txList.remove("A");
+        assertEquals(1, txList.size());
+
+        assertTrue(list.remove("A"));
+
+        assertEquals(1, txList.size());
+        context.commitTransaction();
+        assertEquals(asList("B"), new ArrayList<>(list));
+    }
+
+    @Test
+    public void testOnePhase_commit() {
+        HazelcastInstance instance = createHazelcastInstance();
+        String name = randomString();
+        IList<String> list = instance.getList(name);
+        list.add("A");
+        list.add("B");
+
+        TransactionContext context = instance.newTransactionContext(onePhaseOptions());
+        context.beginTransaction();
+        TransactionalList<String> txList = context.getList(name);
+        txList.remove("A");
+        txList.add("C");
+
+        assertEquals(2, txList.size());
+        assertEquals(asList("A", "B"), new ArrayList<>(list));
+        context.commitTransaction();
+        assertEquals(asList("B", "C"), new ArrayList<>(list));
+    }
+
+    @Test
+    public void testOnePhase_rollback() {
+        HazelcastInstance instance = createHazelcastInstance();
+        String name = randomString();
+        IList<String> list = instance.getList(name);
+        list.add("A");
+        list.add("B");
+
+        TransactionContext context = instance.newTransactionContext(onePhaseOptions());
+        context.beginTransaction();
+        TransactionalList<String> txList = context.getList(name);
+        txList.remove("A");
+        txList.add("C");
+
+        assertEquals(2, txList.size());
+        assertEquals(asList("A", "B"), new ArrayList<>(list));
+        context.rollbackTransaction();
+        assertEquals(asList("A", "B"), new ArrayList<>(list));
+    }
+
+    @Test
+    public void testRemoveDuplicate_rollbackPreservesOrder() {
+        HazelcastInstance instance = createHazelcastInstance();
+        String name = randomString();
+        IList<String> list = instance.getList(name);
+        list.addAll(asList("A", "B", "A", "C"));
+
+        TransactionContext context = instance.newTransactionContext();
+        context.beginTransaction();
+        TransactionalList<String> txList = context.getList(name);
+        assertTrue(txList.remove("A"));
+
+        assertEquals(3, txList.size());
+        assertEquals(asList("A", "B", "A", "C"), new ArrayList<>(list));
+        context.rollbackTransaction();
+        assertEquals(asList("A", "B", "A", "C"), new ArrayList<>(list));
+    }
+
+    @Test
+    public void testRemoveDuplicate_commitRemovesFirstOccurrence() {
+        HazelcastInstance instance = createHazelcastInstance();
+        String name = randomString();
+        IList<String> list = instance.getList(name);
+        list.addAll(asList("A", "B", "A", "C"));
+
+        TransactionContext context = instance.newTransactionContext();
+        context.beginTransaction();
+        assertTrue(context.<String>getList(name).remove("A"));
+        context.commitTransaction();
+
+        assertEquals(asList("B", "A", "C"), new ArrayList<>(list));
+    }
+
+    /**
+     * Known limitation: non-transactional {@code IList.remove(Object)} does not skip items reserved
+     * for removal by a transaction. When it removes the reserved copy of a duplicate, the commit
+     * finds nothing left to remove, so only one of the two copies ends up removed.
+     */
+    @Test
+    public void testRemoveDuplicate_nonTransactionalRemoveOfReservedCopy_knownLimitation() {
+        HazelcastInstance instance = createHazelcastInstance();
+        String name = randomString();
+        IList<String> list = instance.getList(name);
+        list.addAll(asList("X", "X"));
+
+        TransactionContext context = instance.newTransactionContext();
+        context.beginTransaction();
+        TransactionalList<String> txList = context.getList(name);
+        assertTrue(txList.remove("X"));
+        assertTrue(list.remove("X"));
+
+        assertEquals(1, txList.size());
+        context.commitTransaction();
+        assertEquals(asList("X"), new ArrayList<>(list));
+    }
+
+    @Test
+    public void testRemove_commitAfterPartitionOwnerTerminated() {
+        testRemove_whenPartitionOwnerTerminated(true);
+    }
+
+    @Test
+    public void testRemove_rollbackAfterPartitionOwnerTerminated() {
+        testRemove_whenPartitionOwnerTerminated(false);
+    }
+
+    private void testRemove_whenPartitionOwnerTerminated(boolean commit) {
+        TestHazelcastInstanceFactory factory = createHazelcastInstanceFactory(2);
+        HazelcastInstance coordinator = factory.newHazelcastInstance();
+        HazelcastInstance owner = factory.newHazelcastInstance();
+        warmUpPartitions(coordinator, owner);
+
+        String name = generateKeyOwnedBy(owner);
+        IList<String> list = coordinator.getList(name);
+        list.add("A");
+        waitAllForSafeState(coordinator, owner);
+
+        TransactionContext context = coordinator.newTransactionContext();
+        context.beginTransaction();
+        TransactionalList<String> txList = context.getList(name);
+        assertTrue(txList.remove("A"));
+        assertEquals(0, txList.size());
+
+        owner.getLifecycleService().terminate();
+
+        assertEquals(asList("A"), new ArrayList<>(list));
+        if (commit) {
+            context.commitTransaction();
+            assertEquals(0, list.size());
+        } else {
+            context.rollbackTransaction();
+            assertEquals(asList("A"), new ArrayList<>(list));
+        }
+    }
+
+    @Test
+    public void testRemove_commitAfterPartitionMigration() {
+        testRemove_whenPartitionsMigrated(true);
+    }
+
+    @Test
+    public void testRemove_rollbackAfterPartitionMigration() {
+        testRemove_whenPartitionsMigrated(false);
+    }
+
+    private void testRemove_whenPartitionsMigrated(boolean commit) {
+        // several lists, so that at least some of them migrate to the new member
+        int listCount = 20;
+        TestHazelcastInstanceFactory factory = createHazelcastInstanceFactory(2);
+        HazelcastInstance instance1 = factory.newHazelcastInstance();
+        warmUpPartitions(instance1);
+        String[] names = new String[listCount];
+        for (int i = 0; i < listCount; i++) {
+            names[i] = randomString();
+            instance1.getList(names[i]).add("A");
+        }
+
+        TransactionContext context = instance1.newTransactionContext();
+        context.beginTransaction();
+        for (String name : names) {
+            assertTrue(context.getList(name).remove("A"));
+        }
+
+        HazelcastInstance instance2 = factory.newHazelcastInstance();
+        warmUpPartitions(instance1, instance2);
+        waitAllForSafeState(instance1, instance2);
+
+        Member member2 = instance2.getCluster().getLocalMember();
+        boolean anyMigrated = false;
+        for (String name : names) {
+            anyMigrated |= member2.equals(instance1.getPartitionService().getPartition(name).getOwner());
+            assertEquals(1, instance1.getList(name).size());
+            assertEquals(0, context.getList(name).size());
+        }
+        assertTrue("expected at least one list to migrate to the new member", anyMigrated);
+
+        if (commit) {
+            context.commitTransaction();
+        } else {
+            context.rollbackTransaction();
+        }
+        for (String name : names) {
+            assertEquals(commit ? 0 : 1, instance2.getList(name).size());
+        }
+    }
+
+    @Test
+    public void testLegacyReservation_rollbackAfterClusterUpgrade_restoresOrder() {
+        HazelcastInstance instance = createHazelcastInstance();
+        String name = randomString();
+        IList<String> list = instance.getList(name);
+        list.addAll(asList("A", "B", "C"));
+        setClusterVersion(instance, Versions.V5_7);
+
+        TransactionContext context = instance.newTransactionContext();
+        context.beginTransaction();
+        TransactionalList<String> txList = context.getList(name);
+        assertTrue(txList.remove("B"));
+        // legacy (5.7) semantics: item is removed from the backing list immediately
+        assertEquals(asList("A", "C"), new ArrayList<>(list));
+        assertEquals(2, txList.size());
+
+        setClusterVersion(instance, Versions.V6_0);
+
+        assertEquals(2, txList.size());
+        context.rollbackTransaction();
+        assertEquals(asList("A", "B", "C"), new ArrayList<>(list));
+    }
+
+    @Test
+    public void testLegacyReservation_commitAfterClusterUpgrade_thenDeferredRemove() {
+        HazelcastInstance instance = createHazelcastInstance();
+        String name = randomString();
+        IList<String> list = instance.getList(name);
+        list.addAll(asList("A", "B", "C"));
+        setClusterVersion(instance, Versions.V5_7);
+
+        TransactionContext legacyContext = instance.newTransactionContext();
+        legacyContext.beginTransaction();
+        assertTrue(legacyContext.<String>getList(name).remove("B"));
+        assertEquals(asList("A", "C"), new ArrayList<>(list));
+
+        setClusterVersion(instance, Versions.V6_0);
+        legacyContext.commitTransaction();
+        assertEquals(asList("A", "C"), new ArrayList<>(list));
+
+        TransactionContext context = instance.newTransactionContext();
+        context.beginTransaction();
+        TransactionalList<String> txList = context.getList(name);
+        assertTrue(txList.remove("A"));
+        // 5.8 semantics: item stays in the backing list until commit
+        assertEquals(asList("A", "C"), new ArrayList<>(list));
+        assertEquals(1, txList.size());
+        context.commitTransaction();
+        assertEquals(asList("C"), new ArrayList<>(list));
+    }
+
+    private static TransactionOptions onePhaseOptions() {
+        return new TransactionOptions().setTransactionType(TransactionOptions.TransactionType.ONE_PHASE);
+    }
+
+    // Changes only the local member's view of the cluster version, simulating a rolling upgrade
+    // without starting members of different codebase versions.
+    private static void setClusterVersion(HazelcastInstance instance, Version version) {
+        getNode(instance).getClusterService().getClusterStateManager().setClusterVersion(version);
     }
 
 }
