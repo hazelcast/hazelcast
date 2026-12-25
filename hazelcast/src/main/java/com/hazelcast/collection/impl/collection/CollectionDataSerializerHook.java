@@ -52,6 +52,7 @@ import com.hazelcast.collection.impl.txncollection.operations.CollectionReserveA
 import com.hazelcast.collection.impl.txncollection.operations.CollectionReserveRemoveOperation;
 import com.hazelcast.collection.impl.txncollection.operations.CollectionRollbackBackupOperation;
 import com.hazelcast.collection.impl.txncollection.operations.CollectionRollbackOperation;
+import com.hazelcast.collection.impl.txncollection.operations.CollectionTransactionRollbackBackupOperation;
 import com.hazelcast.collection.impl.txncollection.operations.CollectionTransactionRollbackOperation;
 import com.hazelcast.collection.impl.txncollection.operations.CollectionTxnAddBackupOperation;
 import com.hazelcast.collection.impl.txncollection.operations.CollectionTxnAddOperation;
@@ -128,6 +129,7 @@ public class CollectionDataSerializerHook implements DataSerializerHook {
 
     public static final int COLLECTION_MERGE = 45;
     public static final int COLLECTION_MERGE_BACKUP = 46;
+    public static final int TX_ROLLBACK_BACKUP = 47;
 
     @Override
     public int getFactoryId() {
@@ -137,7 +139,7 @@ public class CollectionDataSerializerHook implements DataSerializerHook {
     @Override
     public DataSerializableFactory createFactory() {
         //noinspection unchecked
-        Supplier<IdentifiedDataSerializable>[] constructors = new Supplier[COLLECTION_MERGE_BACKUP + 1];
+        Supplier<IdentifiedDataSerializable>[] constructors = new Supplier[TX_ROLLBACK_BACKUP + 1];
 
         constructors[COLLECTION_ADD] = CollectionAddOperation::new;
         constructors[COLLECTION_ADD_BACKUP] = CollectionAddBackupOperation::new;
@@ -186,6 +188,7 @@ public class CollectionDataSerializerHook implements DataSerializerHook {
         constructors[QUEUE_TRANSACTION_LOG_RECORD] = QueueTransactionLogRecord::new;
         constructors[COLLECTION_MERGE] = CollectionMergeOperation::new;
         constructors[COLLECTION_MERGE_BACKUP] = CollectionMergeBackupOperation::new;
+        constructors[TX_ROLLBACK_BACKUP] = CollectionTransactionRollbackBackupOperation::new;
 
         return new ArrayDataSerializableFactory(constructors);
     }
