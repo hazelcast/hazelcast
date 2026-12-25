@@ -234,7 +234,7 @@ public class TransactionListTest extends HazelcastTestSupport {
     }
 
     // -------------------------------------------------------------------------
-    // Tests for issue #26472: since cluster version 5.8, TransactionalList.remove()
+    // Tests for issue #26472: since cluster version 6.0, TransactionalList.remove()
     // must not affect the backing IList before commitTransaction() is called.
     // -------------------------------------------------------------------------
 
@@ -660,6 +660,81 @@ public class TransactionListTest extends HazelcastTestSupport {
     }
 
     @Test
+    public void testRemove_preparedCommitIsAppliedOnBackup() {
+        TestHazelcastInstanceFactory factory = createHazelcastInstanceFactory(2);
+        HazelcastInstance coordinator = factory.newHazelcastInstance();
+        HazelcastInstance owner = factory.newHazelcastInstance();
+        warmUpPartitions(coordinator, owner);
+
+        String name1 = generateKeyOwnedBy(owner);
+        String name2 = generateKeyOwnedBy(owner);
+        IList<String> list1 = coordinator.getList(name1);
+        IList<String> list2 = coordinator.getList(name2);
+        list1.add("A");
+        list2.add("A");
+        waitAllForSafeState(coordinator, owner);
+
+        // two transaction log records force prepare(), which reserves the removals on the backup replica
+        TransactionOptions options = new TransactionOptions()
+                .setTransactionType(TransactionOptions.TransactionType.TWO_PHASE);
+        TransactionContext context = coordinator.newTransactionContext(options);
+        context.beginTransaction();
+        assertTrue(context.getList(name1).remove("A"));
+        assertTrue(context.getList(name2).remove("A"));
+        assertEquals(1, list1.size());
+        assertEquals(1, list2.size());
+        context.commitTransaction();
+
+        owner.getLifecycleService().terminate();
+
+        assertEquals(0, list1.size());
+        assertEquals(0, list2.size());
+    }
+
+    @Test
+    public void testLegacyReservation_rollbackAfterPartitionMigration_restoresOrder() {
+        // several lists, so that at least some of them migrate to the new member
+        int listCount = 20;
+        TestHazelcastInstanceFactory factory = createHazelcastInstanceFactory(2);
+        HazelcastInstance instance1 = factory.newHazelcastInstance();
+        warmUpPartitions(instance1);
+        String[] names = new String[listCount];
+        for (int i = 0; i < listCount; i++) {
+            names[i] = randomString();
+            instance1.getList(names[i]).addAll(asList("A", "B", "C"));
+        }
+        setClusterVersion(instance1, Versions.V5_7);
+
+        TransactionContext context = instance1.newTransactionContext();
+        context.beginTransaction();
+        for (String name : names) {
+            assertTrue(context.getList(name).remove("B"));
+            // legacy (5.7) semantics: item is removed from the backing list immediately
+            assertEquals(asList("A", "C"), new ArrayList<>(instance1.getList(name)));
+        }
+
+        // A 6.0 member cannot join a 5.7 cluster in the open-source build, so the upgrade completes
+        // before the new member joins; the reservations above must keep their legacy mode across migration.
+        setClusterVersion(instance1, Versions.V6_0);
+        HazelcastInstance instance2 = factory.newHazelcastInstance();
+        warmUpPartitions(instance1, instance2);
+        waitAllForSafeState(instance1, instance2);
+
+        Member member2 = instance2.getCluster().getLocalMember();
+        boolean anyMigrated = false;
+        for (String name : names) {
+            anyMigrated |= member2.equals(instance1.getPartitionService().getPartition(name).getOwner());
+            assertEquals(asList("A", "C"), new ArrayList<>(instance2.getList(name)));
+        }
+        assertTrue("expected at least one list to migrate to the new member", anyMigrated);
+
+        context.rollbackTransaction();
+        for (String name : names) {
+            assertEquals(asList("A", "B", "C"), new ArrayList<>(instance2.getList(name)));
+        }
+    }
+
+    @Test
     public void testLegacyReservation_rollbackAfterClusterUpgrade_restoresOrder() {
         HazelcastInstance instance = createHazelcastInstance();
         String name = randomString();
@@ -703,7 +778,7 @@ public class TransactionListTest extends HazelcastTestSupport {
         context.beginTransaction();
         TransactionalList<String> txList = context.getList(name);
         assertTrue(txList.remove("A"));
-        // 5.8 semantics: item stays in the backing list until commit
+        // 6.0 semantics: item stays in the backing list until commit
         assertEquals(asList("A", "C"), new ArrayList<>(list));
         assertEquals(1, txList.size());
         context.commitTransaction();

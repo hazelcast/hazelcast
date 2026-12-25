@@ -197,6 +197,28 @@ public abstract class TransactionalSetAbstractTest extends HazelcastTestSupport 
     }
 
     @Test
+    public void testRemoveThenAddSameElement_rollback() {
+        set.add(ELEMENT);
+
+        TransactionContext context = local.newTransactionContext();
+        context.beginTransaction();
+        TransactionalSet<Object> txnSet = context.getSet(setName);
+        assertTrue(txnSet.remove(ELEMENT));
+        assertTrue(txnSet.add(ELEMENT));
+        context.rollbackTransaction();
+
+        assertEquals(1, set.size());
+        assertTrue(set.contains(ELEMENT));
+
+        // no reservation may be left behind by the rolled back transaction
+        TransactionContext nextContext = local.newTransactionContext();
+        nextContext.beginTransaction();
+        assertTrue(nextContext.getSet(setName).remove(ELEMENT));
+        nextContext.commitTransaction();
+        assertEquals(0, set.size());
+    }
+
+    @Test
     public void testAddThenRemoveSameElement_withinTxn() {
         set.add(ELEMENT);
 
