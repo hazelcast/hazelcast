@@ -238,7 +238,7 @@ public abstract class CollectionContainer implements IdentifiedDataSerializable,
      * Reserves an item for removal within the given transaction.
      *
      * @param deferredRemove if {@code true}, the item stays in the backing collection until
-     *                       commit; if {@code false}, the legacy (pre-5.8) behaviour is used and
+     *                       commit; if {@code false}, the legacy (pre-6.0) behaviour is used and
      *                       the item is removed from the backing collection immediately
      */
     public CollectionItem reserveRemove(long reservedItemId, Data value, UUID transactionId, boolean deferredRemove) {
@@ -285,7 +285,7 @@ public abstract class CollectionContainer implements IdentifiedDataSerializable,
     }
 
     /**
-     * Since 5.8, items reserved for removal stay in the backing collection until commit.
+     * Since 6.0, items reserved for removal stay in the backing collection until commit.
      */
     public boolean isDeferredRemoveEnabled() {
         return nodeEngine.getClusterService().getClusterVersion().isGreaterOrEqual(Versions.V6_0);

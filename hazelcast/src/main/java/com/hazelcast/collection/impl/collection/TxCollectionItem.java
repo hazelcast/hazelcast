@@ -33,7 +33,7 @@ public class TxCollectionItem extends CollectionItem implements Versioned {
     private boolean removeOperation;
     /**
      * {@code true} if this remove reservation keeps the item in the backing
-     * collection until commit (introduced in 5.8), {@code false} if the item
+     * collection until commit (introduced in 6.0), {@code false} if the item
      * was removed from the backing collection when the reservation was made.
      */
     private boolean deferredRemove;

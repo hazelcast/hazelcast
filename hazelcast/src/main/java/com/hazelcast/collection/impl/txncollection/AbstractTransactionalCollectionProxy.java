@@ -150,7 +150,7 @@ public abstract class AbstractTransactionalCollectionProxy<S extends RemoteServi
         checkTransactionActive();
 
         try {
-            // Since 5.8, items reserved for removal stay in the backing collection until commit,
+            // Since 6.0, items reserved for removal stay in the backing collection until commit,
             // so the partition owner has to exclude this transaction's pending removals.
             CollectionOperation operation = isClusterVersionGreaterOrEqual(Versions.V6_0)
                     ? new CollectionTxnSizeOperation(name, tx.getTxnId())
