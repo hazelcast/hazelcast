@@ -18,6 +18,7 @@ package com.hazelcast.map.impl.nearcache;
 
 import com.hazelcast.config.Config;
 import com.hazelcast.config.EvictionPolicy;
+import com.hazelcast.config.MapConfig;
 import com.hazelcast.config.NearCacheConfig;
 import com.hazelcast.core.HazelcastInstance;
 import com.hazelcast.map.IMap;
@@ -87,6 +88,36 @@ public class MapNearCacheEvictionTest extends HazelcastTestSupport {
 
         // populate near-cache
         for (int i = 0; i < mapSize; i++) {
+            map.get(i);
+        }
+
+        assertEquals(maxNearCacheSize, map.getLocalMapStats()
+                .getNearCacheStats().getOwnedEntryCount());
+    }
+
+    @Test
+    public void no_more_entries_than_max_near_cache_size_when_map_config_is_added_dynamically() {
+        int maxNearCacheSize = 1_000;
+        String mapName = "dynamicMapName";
+
+        NearCacheConfig nearCacheConfig = new NearCacheConfig()
+                .setName("near_" + mapName)
+                .setCacheLocalEntries(true);
+        nearCacheConfig.getEvictionConfig()
+                .setEvictionPolicy(EvictionPolicy.LRU)
+                .setSize(maxNearCacheSize);
+
+        MapConfig mapConfig = new MapConfig(mapName)
+                .setNearCacheConfig(nearCacheConfig);
+
+        HazelcastInstance hazelcastInstance = createHazelcastInstance(getConfig());
+        hazelcastInstance.getConfig().addMapConfig(mapConfig);
+
+        IMap<Integer, Integer> map = hazelcastInstance.getMap(mapName);
+
+        int mapSize = 5_000;
+        for (int i = 0; i < mapSize; i++) {
+            map.set(i, i);
             map.get(i);
         }
 
