@@ -156,11 +156,7 @@
     <suppress checks="FileLength" files="com[\\/]hazelcast[\\/]map[\\/]IMap"/>
     <suppress checks="FileLength" files="RecordStore.java"/>
 
-    <!-- Adopted public domain code with different style -->
-    <suppress
-            checks="MagicNumber|FileLength|DeclarationOrder|RedundantModifier|InnerAssignment|NPathComplexity|CyclomaticComplexity"
-            files="com[\\/]hazelcast[\\/]internal[\\/]util[\\/]ConcurrentReferenceHashMap"/>
-    <suppress checks="" files="com[\\/]hazelcast[\\/]internal[\\/]util[\\/]collection[\\/]Object2LongHashMap"/>
+    <suppress checks="FileLength" files="com[\\/]hazelcast[\\/]internal[\\/]util[\\/]ConcurrentReferenceHashMap\.java$"/>
 
     <!-- Test suppressions -->
     <suppress

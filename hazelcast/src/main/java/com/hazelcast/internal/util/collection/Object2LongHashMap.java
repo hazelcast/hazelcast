@@ -17,7 +17,13 @@ package com.hazelcast.internal.util.collection;
 
 import com.hazelcast.internal.util.QuickMath;
 
-import java.util.*;
+import java.util.AbstractCollection;
+import java.util.AbstractMap;
+import java.util.AbstractSet;
+import java.util.Arrays;
+import java.util.Iterator;
+import java.util.Map;
+import java.util.NoSuchElementException;
 
 /**
  * {@link Map} implementation specialised for long values using open addressing and
@@ -26,6 +32,8 @@ import java.util.*;
  *
  * @param <K> type of keys stored in the {@link Map}
  */
+@SuppressWarnings({"checkstyle:leftcurly", "checkstyle:rightcurly", "checkstyle:whitespaceafter",
+        "checkstyle:operatorwrap", "checkstyle:explicitinitialization", "checkstyle:anoninnerlength"})
 public class Object2LongHashMap<K>
     extends AbstractMap<K, Long>
 {
