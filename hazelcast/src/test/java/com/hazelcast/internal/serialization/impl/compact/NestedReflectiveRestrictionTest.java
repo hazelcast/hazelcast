@@ -66,14 +66,15 @@ public class NestedReflectiveRestrictionTest {
     private ClientConfig createClientConfig() {
         ClientConfig config = new ClientConfig();
         addToCompactSerializationAllowList(config.getSerializationConfig(),
-                TestDto.class, TestRecordDto.class, IntWrapper.class, LongWrapper.class, MyInterface.class);
+                TestDto.class, TestRecordDto.class, IntWrapper.class, LongWrapper.class, MyInterface.class,
+                ArrayOuterDto.class, SimpleDto.class);
         return config;
     }
 
     private Config createConfig() {
         Config config = HazelcastTestSupport.smallInstanceConfigWithoutJetAndMetrics();
         addToCompactSerializationAllowList(config.getSerializationConfig(),
-                TestDto.class, TestRecordDto.class, LongWrapper.class, MyInterface.class);
+                TestDto.class, TestRecordDto.class, LongWrapper.class, MyInterface.class, ArrayOuterDto.class, SimpleDto.class);
         return config;
     }
 
@@ -209,5 +210,34 @@ public class NestedReflectiveRestrictionTest {
     }
 
     public record TestRecordDto(MyInterface wrapped, String otherField) {
+    }
+
+    @Test
+    public void testReadingClassWhenArrayElementTypeNameIsRestricted() {
+        IMap<Integer, Object> clientMap = client.getMap("arrayRestricted");
+        IMap<Integer, Object> memberMap = member.getMap("arrayRestricted");
+
+        GenericRecord restrictedElement = GenericRecordBuilder.compact("java.util.ArrayList").setInt32("m", 1).build();
+        clientMap.set(0, GenericRecordBuilder.compact(ArrayOuterDto.class.getName())
+                .setString("other", "x")
+                .setArrayOfGenericRecord("inners", new GenericRecord[]{restrictedElement})
+                .build());
+
+        assertThat(memberMap.get(0)).isInstanceOf(GenericRecord.class);
+    }
+
+    public static class SimpleDto {
+        private int m;
+
+        public SimpleDto() {
+        }
+    }
+
+    public static class ArrayOuterDto {
+        private SimpleDto[] inners;
+        private String other;
+
+        public ArrayOuterDto() {
+        }
     }
 }
