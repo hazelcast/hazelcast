@@ -322,7 +322,16 @@ public class ReflectiveCompactSerializer<T> implements CompactSerializer<T> {
 
         @Override
         public void read(CompactReader reader, Schema schema, Object o) throws Exception {
-            Object fieldValue = readerWriter.read(reader, schema);
+            Object fieldValue;
+            try {
+                fieldValue = readerWriter.read(reader, schema);
+            } catch (ArrayStoreException e) {
+                // A restricted element read as a GenericRecord cannot be stored in a typed array field;
+                // fall back to reading the whole object as a GenericRecord, as for a restricted nested field.
+                throw new ReflectiveCompactSerializationUnsupportedException(String.format(
+                        "Field '%s' on type '%s' holds an array element that cannot be stored in '%s': %s",
+                        field.getName(), o.getClass().getName(), field.getType().getName(), e.getMessage()));
+            }
             try {
                 field.set(o, fieldValue);
             } catch (IllegalArgumentException e) {

@@ -46,6 +46,14 @@ public final class JavaRecordReader {
                 components[i] = componentReaderWriters[i].readComponent(compactReader, schema);
             }
             return recordConstructor.newInstance(components);
+        } catch (ReflectiveCompactSerializationUnsupportedException e) {
+            throw e;
+        } catch (ArrayStoreException e) {
+            // A restricted element read as a GenericRecord cannot be stored in a typed array component;
+            // fall back to reading the whole record as a GenericRecord, as for a restricted nested field.
+            throw new ReflectiveCompactSerializationUnsupportedException(
+                    "Array component of type '" + recordConstructor.getDeclaringClass().getName()
+                            + "' holds a value that cannot be stored in the component array: " + e.getMessage());
         } catch (Exception e) {
             if (e instanceof IllegalArgumentException) {
                 verifyReflectiveSerializationSupported(components);
@@ -57,7 +65,7 @@ public final class JavaRecordReader {
     private void verifyReflectiveSerializationSupported(Object[] components) {
         for (int i = 0; i < componentReaderWriters.length; i++) {
             if (components[i] == null) {
-                break;
+                continue;
             }
             Class<?> componentClass = components[i].getClass();
             Class<?> expectedType = recordConstructor.getParameterTypes()[i];
