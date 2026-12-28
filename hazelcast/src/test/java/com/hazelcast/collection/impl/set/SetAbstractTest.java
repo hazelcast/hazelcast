@@ -16,19 +16,24 @@
 
 package com.hazelcast.collection.impl.set;
 
+import com.hazelcast.collection.ISet;
+import com.hazelcast.collection.ItemEvent;
+import com.hazelcast.collection.ItemListener;
 import com.hazelcast.config.Config;
 import com.hazelcast.config.SetConfig;
 import com.hazelcast.core.HazelcastInstance;
-import com.hazelcast.collection.ISet;
-import com.hazelcast.transaction.TransactionalSet;
 import com.hazelcast.test.HazelcastTestSupport;
+import com.hazelcast.transaction.TransactionalSet;
 import com.hazelcast.transaction.TransactionalTask;
 import org.junit.Before;
 import org.junit.Test;
 
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static com.hazelcast.test.AbstractHazelcastClassRunner.getTestMethodName;
 import static java.util.Collections.emptySet;
@@ -116,6 +121,33 @@ public abstract class SetAbstractTest extends HazelcastTestSupport {
         }
         set.addAll(added);
         assertEquals(1, set.size());
+    }
+
+    @Test
+    public void testAddAll_whenListContainsDuplicates_firesSingleAddedEvent() {
+        AtomicInteger addedCount = new AtomicInteger();
+        CountDownLatch sentinelAdded = new CountDownLatch(1);
+        set.addItemListener(new ItemListener<String>() {
+            @Override
+            public void itemAdded(ItemEvent<String> item) {
+                if ("sentinel".equals(item.getItem())) {
+                    sentinelAdded.countDown();
+                } else if ("item".equals(item.getItem())) {
+                    addedCount.incrementAndGet();
+                }
+            }
+
+            @Override
+            public void itemRemoved(ItemEvent<String> item) {
+            }
+        }, true);
+
+        assertTrue(set.addAll(Arrays.asList("item", "item", "item")));
+        assertTrue(set.add("sentinel"));
+        assertOpenEventually(sentinelAdded);
+
+        assertEquals(2, set.size());
+        assertEquals(1, addedCount.get());
     }
 
     @Test
