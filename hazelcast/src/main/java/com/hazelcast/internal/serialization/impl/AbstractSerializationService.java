@@ -47,6 +47,7 @@ import com.hazelcast.nio.serialization.HazelcastSerializationException;
 import com.hazelcast.nio.serialization.Portable;
 import com.hazelcast.nio.serialization.Serializer;
 import com.hazelcast.partition.PartitioningStrategy;
+import com.hazelcast.spi.properties.ClusterProperty;
 import com.hazelcast.spi.properties.HazelcastProperties;
 
 import javax.annotation.Nonnull;
@@ -108,6 +109,7 @@ public abstract class AbstractSerializationService implements InternalSerializat
     private boolean isCompatibility;
     private final boolean allowOverrideDefaultSerializers;
     private final HazelcastProperties hazelcastProperties;
+    private final boolean avoidZeroPartitionHash;
 
     AbstractSerializationService(Builder<?> builder) {
         this.inputOutputFactory = builder.inputOutputFactory;
@@ -136,6 +138,8 @@ public abstract class AbstractSerializationService implements InternalSerializat
         this.compactWithSchemaSerializerAdapter = new CompactWithSchemaStreamSerializerAdapter(compactStreamSerializer);
         this.compactSerializerAdapter = new CompactStreamSerializerAdapter(compactStreamSerializer);
         this.hazelcastProperties = builder.hazelcastProperties;
+        this.avoidZeroPartitionHash = hazelcastProperties != null
+                && hazelcastProperties.getBoolean(ClusterProperty.PARTITION_HASH_AVOID_ZERO);
     }
 
     // used by jet
@@ -157,6 +161,7 @@ public abstract class AbstractSerializationService implements InternalSerializat
         this.compactWithSchemaSerializerAdapter = prototype.compactWithSchemaSerializerAdapter;
         this.compactSerializerAdapter = prototype.compactSerializerAdapter;
         this.hazelcastProperties = prototype.hazelcastProperties;
+        this.avoidZeroPartitionHash = prototype.avoidZeroPartitionHash;
     }
 
     //region Serialization Service
@@ -497,16 +502,24 @@ public abstract class AbstractSerializationService implements InternalSerializat
     }
 
     protected final int calculatePartitionHash(Object obj, PartitioningStrategy<?> strategy) {
-        int partitionHash = 0;
         PartitioningStrategy partitioningStrategy = strategy == null ? globalPartitioningStrategy : strategy;
-        if (partitioningStrategy != null) {
-            Object pk = partitioningStrategy.getPartitionKey(obj);
-            if (pk != null && pk != obj) {
-                final Data partitionKey = toData(pk, EMPTY_PARTITIONING_STRATEGY);
-                partitionHash = partitionKey == null ? 0 : partitionKey.getPartitionHash();
-            }
+        if (partitioningStrategy == null) {
+            return 0;
         }
-        return partitionHash;
+        Object pk = partitioningStrategy.getPartitionKey(obj);
+        if (pk == null || pk == obj) {
+            return 0;
+        }
+        final Data partitionKey = toData(pk, EMPTY_PARTITIONING_STRATEGY);
+        if (partitionKey == null) {
+            return 0;
+        }
+        int partitionHash = partitionKey.getPartitionHash();
+
+        // 0 in the partition-hash header means "no partition hash" (HeapData.hasPartitionHash()).
+        // Replace a real hash of 0 with Integer.MIN_VALUE: it is non-zero (no reader/wire-format
+        // changes) and HashUtil.hashToIndex maps Integer.MIN_VALUE to partition 0
+        return partitionHash == 0 && avoidZeroPartitionHash ? Integer.MIN_VALUE : partitionHash;
     }
 
     protected final void safeRegister(final Class type, final Serializer serializer) {
