@@ -275,6 +275,9 @@ public abstract class CollectionContainer implements IdentifiedDataSerializable 
         if (item == null) {
             logger.warning("Transaction log cannot be found for rolling back 'remove()' operation on backup member."
                     + " Missing log item ID: " + itemId);
+        } else if (item.isRemoveOperation()) {
+            // reserveRemoveBackup() may have already removed the item from the backup, so restore it
+            getMap().putIfAbsent(itemId, new CollectionItem(itemId, item.value));
         }
     }
 
