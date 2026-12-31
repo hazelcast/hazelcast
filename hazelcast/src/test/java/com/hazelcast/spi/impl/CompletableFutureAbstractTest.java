@@ -465,33 +465,36 @@ public abstract class CompletableFutureAbstractTest {
     public void whenCompleteAsync_whenCompletedFuture() {
         CompletionStage<Object> future = newCompletableFuture(false, 0L);
         CompletableFuture<Object> chained = future.whenCompleteAsync((v, t) -> {
-            assertNull(v);
+            assertEquals(returnValue, v);
             assertNull(t);
         }).toCompletableFuture();
 
         assertTrueEventually(() -> assertTrue(chained.isDone()));
+        assertEquals(returnValue, chained.join());
     }
 
     @Test
     public void whenCompleteAsync_whenIncompleteFuture() {
         CompletionStage<Object> future = newCompletableFuture(false, 1000L);
         CompletableFuture<Object> chained = future.whenCompleteAsync((v, t) -> {
-            assertNull(v);
+            assertEquals(returnValue, v);
             assertNull(t);
         }).toCompletableFuture();
 
         assertTrueEventually(() -> assertTrue(chained.isDone()));
+        assertEquals(returnValue, chained.join());
     }
 
     @Test
     public void whenCompleteAsync_withExecutor_whenCompletedFuture() {
         CompletionStage<Object> future = newCompletableFuture(false, 0L);
         CompletableFuture<Object> chained = future.whenCompleteAsync((v, t) -> {
-            assertNull(v);
+            assertEquals(returnValue, v);
             assertNull(t);
         }, countingExecutor).toCompletableFuture();
 
         assertTrueEventually(() -> assertTrue(chained.isDone()));
+        assertEquals(returnValue, chained.join());
         assertEquals(1, countingExecutor.counter.get());
     }
 
@@ -499,11 +502,12 @@ public abstract class CompletableFutureAbstractTest {
     public void whenCompleteAsync_withExecutor_whenIncompleteFuture() {
         CompletionStage<Object> future = newCompletableFuture(false, 1000L);
         CompletableFuture<Object> chained = future.whenCompleteAsync((v, t) -> {
-            assertNull(v);
+            assertEquals(returnValue, v);
             assertNull(t);
         }, countingExecutor).toCompletableFuture();
 
         assertTrueEventually(() -> assertTrue(chained.isDone()));
+        assertEquals(returnValue, chained.join());
         assertEquals(1, countingExecutor.counter.get());
     }
 
@@ -511,11 +515,12 @@ public abstract class CompletableFutureAbstractTest {
     public void whenCompleteAsync_whenChained() {
         CompletionStage<Object> future = newCompletableFuture(false, 1000L);
         CompletableFuture<Object> chained = future.whenCompleteAsync((v, t) -> {
-            assertNull(v);
+            assertEquals(returnValue, v);
             assertNull(t);
         }, countingExecutor).toCompletableFuture();
 
         assertTrueEventually(() -> assertTrue(chained.isDone()));
+        assertEquals(returnValue, chained.join());
         assertEquals(1, countingExecutor.counter.get());
     }
 
