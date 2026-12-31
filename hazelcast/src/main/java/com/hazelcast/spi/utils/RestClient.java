@@ -46,7 +46,7 @@ import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Scanner;
+
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
@@ -270,12 +270,10 @@ public final class RestClient {
             if (response.body() instanceof String) {
                 errorMessage = (String) response.body();
             } else if (response.body() instanceof InputStream inputStream) {
-                // Closed in WatchResponse#disconnect
-                @SuppressWarnings("resource")
-                Scanner scanner = new Scanner(inputStream, StandardCharsets.UTF_8);
-                scanner.useDelimiter("\\Z");
-                if (scanner.hasNext()) {
-                    errorMessage = scanner.next();
+                // InputStream closed in WatchResponse#disconnect
+                String body = new String(inputStream.readAllBytes(), StandardCharsets.UTF_8);
+                if (!body.isEmpty()) {
+                    errorMessage = body;
                 }
             }
             throw new RestClientException(
