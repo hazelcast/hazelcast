@@ -17,7 +17,6 @@
 package com.hazelcast.internal.util.collection;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 
@@ -30,24 +29,32 @@ import java.util.List;
  * to bring the items with the most votes in front. Also, every time
  * {@code maxSize} is reached, the list is reorganized.
  * <p>
+ * Items are compared using {@link Object#equals(Object)}. Their equality
+ * semantics should remain stable while they are stored in this list.
+ * <p>
  * The list is not thread-safe.
  *
  * @param <T>
  */
 public class WeightedEvictableList<T> {
 
-    private List<WeightedItem<T>> list = new ArrayList<>();
+    /*
+     * The order is refreshed every maxVotesBeforeReorganization votes, not on every vote,
+     * so it can lag behind the current weights. Adding a new item to a full list evicts the
+     * lower-weighted half and resets the survivors weights to zero, so earlier winners have
+     * to earn their place again. addOrVote scans the whole list, so an entry outside the few
+     * positions a caller tries first can still collect votes and move forward.
+     */
+
+    private final List<WeightedItem<T>> list = new ArrayList<>();
 
     private final int maxSize;
+    private final int retainedItemCount;
     private final int maxVotesBeforeReorganization;
-    private int reorganizationCounter;
+    private int votesSinceLastReorganization;
 
-    private final Comparator<WeightedItem<T>> itemComparator = new Comparator<>() {
-        @Override
-        public int compare(WeightedItem<T> o1, WeightedItem<T> o2) {
-            return o2.weight - o1.weight;
-        }
-    };
+    private final Comparator<WeightedItem<T>> itemComparator = (left, right) ->
+            right.weight - left.weight;
 
     /**
      *
@@ -61,6 +68,7 @@ public class WeightedEvictableList<T> {
     public WeightedEvictableList(int maxSize, int maxVotesBeforeReorganization) {
         this.maxSize = maxSize;
         this.maxVotesBeforeReorganization = maxVotesBeforeReorganization;
+        this.retainedItemCount = maxSize / 2;
     }
 
     public List<WeightedItem<T>> getList() {
@@ -72,10 +80,10 @@ public class WeightedEvictableList<T> {
      * weight.
      */
     public void voteFor(WeightedItem<T> weightedItem) {
-        reorganizationCounter++;
+        votesSinceLastReorganization++;
         weightedItem.vote();
-        if (reorganizationCounter == maxVotesBeforeReorganization) {
-            reorganizationCounter = 0;
+        if (votesSinceLastReorganization == maxVotesBeforeReorganization) {
+            votesSinceLastReorganization = 0;
             organizeAndAdd(null);
         }
     }
@@ -91,6 +99,7 @@ public class WeightedEvictableList<T> {
      * @return The node that can be used to vote for
      */
     public WeightedItem<T> addOrVote(T item) {
+        // iterate over indexes so that no iterator is allocated
         for (int i = 0; i < list.size(); i++) {
             WeightedItem<T> weightedItem = list.get(i);
             if (weightedItem.item.equals(item)) {
@@ -110,24 +119,28 @@ public class WeightedEvictableList<T> {
     }
 
     WeightedItem<T> organizeAndAdd(T item) {
-        Collections.sort(list, itemComparator);
+        list.sort(itemComparator);
+
+        // null is a control signal meaning “organize without adding.”
+        if (item == null) {
+            return null;
+        }
+
         if (list.size() == maxSize) {
-            if (item != null) {
-                for (int i = list.size() - 1; i >= maxSize / 2; i--) {
-                    list.remove(i);
-                }
-                for (WeightedItem<T> it : list) {
-                    it.weight = 0;
-                }
+            // drop the ones with the lower weights
+            list.subList(retainedItemCount, list.size()).clear();
+
+            // iterate over indexes so that no iterator is allocated
+            for (int i = 0; i < list.size(); i++) {
+                list.get(i).weight = 0;
             }
         }
-        WeightedItem<T> returnValue = null;
-        if (item != null) {
-            returnValue = new WeightedItem<>(item);
-            returnValue.weight = 1;
-            list.add(returnValue);
-        }
-        return returnValue;
+
+        WeightedItem<T> weightedItem = new WeightedItem<>(item);
+        weightedItem.weight = 1;
+        list.add(weightedItem);
+
+        return weightedItem;
     }
 
     /**
@@ -142,11 +155,6 @@ public class WeightedEvictableList<T> {
         WeightedItem(T item) {
             this.item = item;
             this.weight = 0;
-        }
-
-        WeightedItem(WeightedItem<T> other) {
-            this.item = other.item;
-            this.weight = other.weight;
         }
 
         private void vote() {
