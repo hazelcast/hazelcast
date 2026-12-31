@@ -17,7 +17,16 @@
 package com.hazelcast.core;
 
 /**
- * Thrown when HazelcastInstance is not active during an invocation.
+ * Thrown when an operation is invoked on a {@link HazelcastInstance} that is not active.
+ *
+ * <p>This typically means that the instance is shutting down or has already shut down.
+ * An operation started before shutdown can therefore fail with this exception while
+ * shutdown is in progress.
+ *
+ * <p>This exception extends {@link IllegalStateException} directly rather than
+ * {@link HazelcastException}.
+ *
+ * @see HazelcastInstance#shutdown()
  */
 public class HazelcastInstanceNotActiveException extends IllegalStateException {
 
