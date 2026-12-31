@@ -18,6 +18,7 @@ package com.hazelcast.map.impl.nearcache;
 
 import com.hazelcast.config.Config;
 import com.hazelcast.core.HazelcastInstance;
+import com.hazelcast.core.Offloadable;
 import com.hazelcast.map.IMap;
 import com.hazelcast.map.EntryProcessor;
 import com.hazelcast.map.impl.proxy.MapProxyImpl;
@@ -29,6 +30,8 @@ import org.junit.Test;
 import java.io.Serial;
 import java.util.HashSet;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
@@ -436,6 +439,43 @@ public abstract class AbstractMapNearCacheLocalInvalidationTest extends Hazelcas
         }
     }
 
+    /**
+     * Regression test for https://github.com/hazelcast/hazelcast/issues/26674: a {@code get} that
+     * falls between sending an async write and the owner applying it must not leave the pre-write
+     * value in the writer's Near Cache after the write completes.
+     */
+    @Test
+    public void testSubmitToKey_getDuringAsyncWriteDoesNotKeepStaleNearCacheValue() throws Exception {
+        IMap<String, String> map = hz.getMap(getMapName());
+        // the key must be owned by the other member, so this member uses its Near Cache for it
+        String key = null;
+        for (int i = 0; i < NUM_ITERATIONS; i++) {
+            String candidate = "submitToKeyAsync_" + i;
+            if (!hz.getPartitionService().getPartition(candidate).getOwner().equals(hz.getCluster().getLocalMember())) {
+                key = candidate;
+                break;
+            }
+        }
+        assertNotNull(key);
+
+        map.put(key, "old");
+        assertEquals("old", map.get(key));
+
+        BlockingEntryProcessor.PROCESSING = new CountDownLatch(1);
+        BlockingEntryProcessor.RELEASE = new CountDownLatch(1);
+        CompletableFuture<String> future = map.submitToKey(key, new BlockingEntryProcessor()).toCompletableFuture();
+        try {
+            assertTrue(BlockingEntryProcessor.PROCESSING.await(30, TimeUnit.SECONDS));
+            // the async write is in flight; this re-caches the pre-write value locally
+            assertEquals("old", map.get(key));
+        } finally {
+            BlockingEntryProcessor.RELEASE.countDown();
+        }
+        assertEquals("new", future.get(30, TimeUnit.SECONDS));
+
+        assertTrueEventually(() -> assertEquals("new", map.get(key)));
+    }
+
     private static String getMapName() {
         return randomMapName(MAP_NAME);
     }
@@ -443,6 +483,32 @@ public abstract class AbstractMapNearCacheLocalInvalidationTest extends Hazelcas
     /**
      * An entry processor which writes (changes the value and calls {@link Map.Entry#setValue(Object)}).
      */
+    public static class BlockingEntryProcessor implements EntryProcessor<String, String, String>, Offloadable {
+
+        @Serial
+        private static final long serialVersionUID = 1L;
+
+        static CountDownLatch PROCESSING = new CountDownLatch(1);
+        static CountDownLatch RELEASE = new CountDownLatch(1);
+
+        @Override
+        public String process(Map.Entry<String, String> entry) {
+            PROCESSING.countDown();
+            try {
+                RELEASE.await(30, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            entry.setValue("new");
+            return "new";
+        }
+
+        @Override
+        public String getExecutorName() {
+            return OFFLOADABLE_EXECUTOR;
+        }
+    }
+
     public static class WritingEntryProcessor implements EntryProcessor<String, String, String> {
 
         @Serial
