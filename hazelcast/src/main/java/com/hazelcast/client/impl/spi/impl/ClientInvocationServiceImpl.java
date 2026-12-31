@@ -338,10 +338,9 @@ public class ClientInvocationServiceImpl implements ClientInvocationServiceInter
 
     @Override
     public void checkUrgentInvocationAllowed(ClientInvocation invocation) {
-        if (connectionManager.clientInitializedOnCluster()) {
-            // If the client is initialized on the cluster, that means we
-            // have sent all the schemas to the cluster, even if we are
-            // reconnected to it
+        if (connectionManager.areCompactSchemasSentToCluster()) {
+            // Compact schemas have already been sent for this cluster connection
+            // (or the client is fully initialized on the cluster).
             return;
         }
 

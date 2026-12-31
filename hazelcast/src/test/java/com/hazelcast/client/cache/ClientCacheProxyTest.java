@@ -16,10 +16,18 @@
 
 package com.hazelcast.client.cache;
 
+import com.hazelcast.cache.ICache;
 import com.hazelcast.client.config.ClientConfig;
+import com.hazelcast.client.config.ClientConnectionStrategyConfig.ReconnectMode;
+import com.hazelcast.client.impl.clientside.HazelcastClientInstanceImpl;
+import com.hazelcast.client.impl.connection.ClientConnection;
+import com.hazelcast.client.properties.ClientProperty;
 import com.hazelcast.client.test.ClientTestSupport;
 import com.hazelcast.client.test.TestHazelcastFactory;
+import com.hazelcast.config.CacheSimpleConfig;
 import com.hazelcast.core.HazelcastInstance;
+import com.hazelcast.nio.serialization.genericrecord.GenericRecord;
+import com.hazelcast.nio.serialization.genericrecord.GenericRecordBuilder;
 import com.hazelcast.test.HazelcastParallelClassRunner;
 import com.hazelcast.test.annotation.ParallelJVMTest;
 import com.hazelcast.test.annotation.QuickTest;
@@ -34,6 +42,7 @@ import javax.cache.configuration.MutableConfiguration;
 import javax.cache.spi.CachingProvider;
 
 import static com.hazelcast.cache.CacheTestSupport.createClientCachingProvider;
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
 
 @RunWith(HazelcastParallelClassRunner.class)
@@ -99,6 +108,55 @@ public class ClientCacheProxyTest extends ClientTestSupport {
 
         //expected to work without throwing exception
         assertNull(cache.get("key"));
+    }
+
+    @Test
+    public void clusterRestart_withCompactSchema_proxyRemainsUsableOnClient() {
+        assertCacheUsableAfterReconnectWithCompact(ReconnectMode.ON, true);
+    }
+
+    @Test
+    public void clusterRestart_withCompactSchema_asyncReconnect_proxyRemainsUsableOnClient() {
+        assertCacheUsableAfterReconnectWithCompact(ReconnectMode.ASYNC, true);
+    }
+
+    @Test
+    public void sameClusterReconnect_withCompactSchema_proxyRemainsUsableOnClient() {
+        assertCacheUsableAfterReconnectWithCompact(ReconnectMode.ON, false);
+    }
+
+    private void assertCacheUsableAfterReconnectWithCompact(ReconnectMode reconnectMode, boolean restartCluster) {
+        HazelcastInstance instance = factory.newHazelcastInstance();
+        ClientConfig clientConfig = new ClientConfig();
+        clientConfig.setProperty(ClientProperty.INVOCATION_TIMEOUT_SECONDS.getName(), "2");
+        clientConfig.getConnectionStrategyConfig().setReconnectMode(reconnectMode);
+        clientConfig.getConnectionStrategyConfig().getConnectionRetryConfig()
+                .setClusterConnectTimeoutMillis(Long.MAX_VALUE);
+
+        HazelcastInstance client = factory.newHazelcastClient(clientConfig);
+        client.getConfig().addCacheConfig(new CacheSimpleConfig().setName("compact-cache"));
+        ICache<String, GenericRecord> cache = client.getCacheManager().getCache("compact-cache");
+        GenericRecord value = GenericRecordBuilder.compact("Person")
+                .setString("name", "alice")
+                .build();
+        cache.put("k1", value);
+
+        ReconnectListener reconnectListener = new ReconnectListener();
+        client.getLifecycleService().addLifecycleListener(reconnectListener);
+
+        if (restartCluster) {
+            instance.shutdown();
+            factory.newHazelcastInstance();
+        } else {
+            HazelcastClientInstanceImpl clientImpl = getHazelcastClientInstanceImpl(client);
+            for (ClientConnection connection : clientImpl.getConnectionManager().getActiveConnections()) {
+                connection.close("test disconnect", null);
+            }
+        }
+
+        assertOpenEventually(reconnectListener.reconnectedLatch, 15);
+        cache.put("k2", value);
+        assertEquals("alice", cache.get("k2").getString("name"));
     }
 }
 

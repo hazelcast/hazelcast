@@ -62,6 +62,14 @@ public interface ClientConnectionManager extends ConnectionListenable<ClientConn
      */
     boolean clientInitializedOnCluster();
 
+    /**
+     * Returns {@code true} if the client has sent its Compact schemas for the
+     * current cluster connection, or is already initialized on the cluster.
+     */
+    default boolean areCompactSchemasSentToCluster() {
+        return clientInitializedOnCluster();
+    }
+
     Collection<ClientConnection> getActiveConnections();
 
     UUID getClientUuid();

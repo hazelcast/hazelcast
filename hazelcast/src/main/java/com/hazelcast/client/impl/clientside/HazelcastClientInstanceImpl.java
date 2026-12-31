@@ -142,6 +142,7 @@ import com.hazelcast.transaction.TransactionalTask;
 import com.hazelcast.transaction.impl.xa.XAService;
 
 import javax.annotation.Nonnull;
+import javax.annotation.Nullable;
 import java.net.InetSocketAddress;
 import java.util.Collection;
 import java.util.Collections;
@@ -944,8 +945,16 @@ public class HazelcastClientInstanceImpl implements HazelcastClientInstance, Ser
     }
 
     public void sendStateToCluster() throws ExecutionException, InterruptedException {
+        sendStateToCluster(null);
+    }
+
+    public void sendStateToCluster(@Nullable Runnable onSchemasSent)
+            throws ExecutionException, InterruptedException {
         userCodeDeploymentService.deploy(this);
         schemaService.sendAllSchemas();
+        if (onSchemasSent != null) {
+            onSchemasSent.run();
+        }
         queryCacheContext.recreateAllCaches();
         proxyManager.createDistributedObjectsOnCluster();
     }
