@@ -23,7 +23,6 @@ import com.hazelcast.config.SetConfig;
 import com.hazelcast.internal.serialization.Data;
 import com.hazelcast.spi.impl.NodeEngine;
 
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -59,16 +58,14 @@ public class SetContainer extends CollectionContainer {
     public Map<Long, Data> addAll(List<Data> valueList) {
         final int size = valueList.size();
         final Map<Long, Data> map = createHashMap(size);
-        List<CollectionItem> list = new ArrayList<>(size);
+        final Set<CollectionItem> collection = getCollection();
         for (Data value : valueList) {
             final long itemId = nextId();
             final CollectionItem item = new CollectionItem(itemId, value);
-            if (!getCollection().contains(item)) {
-                list.add(item);
+            if (collection.add(item)) {
                 map.put(itemId, value);
             }
         }
-        getCollection().addAll(list);
 
         return map;
     }
