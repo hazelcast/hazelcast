@@ -16,12 +16,14 @@
 
 package com.hazelcast.config;
 
+import com.hazelcast.internal.cluster.Versions;
 import com.hazelcast.internal.config.ConfigDataSerializerHook;
 import com.hazelcast.internal.eviction.EvictionConfiguration;
 import com.hazelcast.internal.eviction.EvictionStrategyType;
 import com.hazelcast.nio.ObjectDataInput;
 import com.hazelcast.nio.ObjectDataOutput;
 import com.hazelcast.nio.serialization.IdentifiedDataSerializable;
+import com.hazelcast.nio.serialization.impl.Versioned;
 import com.hazelcast.spi.eviction.EvictionPolicyComparator;
 
 import javax.annotation.Nonnull;
@@ -49,7 +51,7 @@ import static com.hazelcast.internal.util.Preconditions.checkNotNull;
  *      for all other data structures and configurations</li>
  * </ul>
  */
-public class EvictionConfig implements EvictionConfiguration, IdentifiedDataSerializable, Serializable {
+public class EvictionConfig implements EvictionConfiguration, IdentifiedDataSerializable, Serializable, Versioned {
 
     /**
      * Default maximum entry count.
@@ -254,6 +256,10 @@ public class EvictionConfig implements EvictionConfiguration, IdentifiedDataSeri
         out.writeString(evictionPolicy.toString());
         out.writeString(comparatorClassName);
         out.writeObject(comparator);
+        // RU_COMPAT_5_7
+        if (out.getVersion().isGreaterOrEqual(Versions.V6_0)) {
+            out.writeBoolean(sizeConfigured);
+        }
     }
 
     @Override
@@ -263,6 +269,12 @@ public class EvictionConfig implements EvictionConfiguration, IdentifiedDataSeri
         evictionPolicy = EvictionPolicy.valueOf(in.readString());
         comparatorClassName = in.readString();
         comparator = ConfigDeserializationUtil.readObject(in, getClass(), "comparator");
+        // RU_COMPAT_5_7
+        if (in.getVersion().isGreaterOrEqual(Versions.V6_0)) {
+            sizeConfigured = in.readBoolean();
+        } else {
+            sizeConfigured = size != DEFAULT_MAX_ENTRY_COUNT;
+        }
     }
 
     @Override
