@@ -307,4 +307,41 @@ public class RecordSerializationTest extends HazelcastTestSupport {
             return Instant.class;
         }
     }
+
+    @Test
+    public void testReadingRecord_whenNullComponentPrecedesRestrictedNestedType() {
+        SerializationService serializationService = CompactTestUtil.createSerializationService();
+        GenericRecord restrictedInner = GenericRecordBuilder.compact("java.util.ArrayList").setInt32("m", 1).build();
+        GenericRecord outer = GenericRecordBuilder.compact(NullFirstOuter.class.getName())
+                .setString("other", null)
+                .setGenericRecord("inner", restrictedInner)
+                .build();
+
+        Object read = serializationService.toObject(serializationService.toData(outer));
+
+        assertThat(read).isInstanceOf(GenericRecord.class);
+    }
+
+    @Test
+    public void testReadingRecord_whenArrayElementTypeNameIsRestricted() {
+        SerializationService serializationService = CompactTestUtil.createSerializationService();
+        GenericRecord restrictedElement = GenericRecordBuilder.compact("java.util.ArrayList").setInt32("m", 1).build();
+        GenericRecord outer = GenericRecordBuilder.compact(ArrayOuter.class.getName())
+                .setArrayOfGenericRecord("inners", new GenericRecord[]{restrictedElement})
+                .setString("other", "x")
+                .build();
+
+        Object read = serializationService.toObject(serializationService.toData(outer));
+
+        assertThat(read).isInstanceOf(GenericRecord.class);
+    }
+
+    private record Inner(int m) {
+    }
+
+    private record NullFirstOuter(String other, Inner inner) {
+    }
+
+    private record ArrayOuter(Inner[] inners, String other) {
+    }
 }
