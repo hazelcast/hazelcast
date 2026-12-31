@@ -776,6 +776,20 @@ public final class ClusterProperty {
             = new HazelcastProperty("hazelcast.partitioning.strategy.class", "");
 
     /**
+     * When enabled, replaces a Murmur3 partition hash of {@code 0} with {@link Integer#MIN_VALUE} when
+     * writing the partition hash header of serialized {@link com.hazelcast.internal.serialization.Data}
+     * objects that have a separate partition key. Because {@link com.hazelcast.internal.util.HashUtil#hashToIndex}
+     * maps {@link Integer#MIN_VALUE} to partition {@code 0}, composite keys co-locate with their main key
+     * in partition {@code 0} while preserving {@code 0} in the header exclusively for "no partition hash".
+     * <p>
+     * Disabled by default to provide a transition window for clusters with pre-existing affected data.
+     * Member-side equivalent of client property
+     * {@link com.hazelcast.client.properties.ClientProperty#PARTITION_HASH_AVOID_ZERO}.
+     */
+    public static final HazelcastProperty PARTITION_HASH_AVOID_ZERO
+            = new HazelcastProperty("hazelcast.partition.hash.avoid.zero", false);
+
+    /**
      * Time period to check if a client is still part of the cluster.
      */
     public static final HazelcastProperty CLIENT_CLEANUP_PERIOD

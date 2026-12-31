@@ -400,10 +400,10 @@ public abstract class AbstractInvocationFuture<V> extends InternalCompletableFut
         if (isDone()) {
             unblockApplyToEither(fn, executor, future);
         } else {
-            ApplyEither<? super V, U> waiter = new ApplyEither<>(future, fn);
+            ApplyEither<? super V, U> waiter = new ApplyEither<>(future, fn, executor);
             Object result = registerWaiter(waiter, executor);
             if (result == UNRESOLVED) {
-                otherFuture.whenCompleteAsync(waiter, executor);
+                otherFuture.whenCompleteAsync(waiter, CALLER_RUNS);
                 return future;
             } else {
                 unblockApplyToEither(fn, executor, future);
@@ -438,10 +438,10 @@ public abstract class AbstractInvocationFuture<V> extends InternalCompletableFut
         if (isDone()) {
             unblockAcceptEither(action, executor, future);
         } else {
-            AcceptEither<? super V> waiter = new AcceptEither<>(future, action);
+            AcceptEither<? super V> waiter = new AcceptEither<>(future, action, executor);
             Object result = registerWaiter(waiter, executor);
             if (result == UNRESOLVED) {
-                otherFuture.whenCompleteAsync(waiter, executor);
+                otherFuture.whenCompleteAsync(waiter, CALLER_RUNS);
                 return future;
             } else {
                 unblockAcceptEither(action, executor, future);
@@ -475,10 +475,10 @@ public abstract class AbstractInvocationFuture<V> extends InternalCompletableFut
         if (isDone()) {
             unblockRunAfterEither(action, executor, future);
         } else {
-            RunAfterEither waiter = new RunAfterEither(future, action);
+            RunAfterEither waiter = new RunAfterEither(future, action, executor);
             Object result = registerWaiter(waiter, executor);
             if (result == UNRESOLVED) {
-                otherFuture.whenCompleteAsync(waiter, executor);
+                otherFuture.whenCompleteAsync(waiter, CALLER_RUNS);
                 return future;
             } else {
                 unblockRunAfterEither(action, executor, future);
@@ -794,18 +794,14 @@ public abstract class AbstractInvocationFuture<V> extends InternalCompletableFut
         if (cascadeException(value, future)) {
             return;
         }
-        try {
-            executor.execute(() -> {
-                try {
-                    consumer.accept((V) value);
-                    future.complete(null);
-                } catch (Throwable t) {
-                    future.completeExceptionally(t);
-                }
-            });
-        } catch (RejectedExecutionException e) {
-            future.completeExceptionally(wrapToInstanceNotActiveException(e));
-        }
+        executeAsync(executor, future, () -> {
+            try {
+                consumer.accept((V) value);
+                future.complete(null);
+            } catch (Throwable t) {
+                future.completeExceptionally(t);
+            }
+        });
     }
 
     /**
@@ -881,18 +877,14 @@ public abstract class AbstractInvocationFuture<V> extends InternalCompletableFut
         if (cascadeException(value, future)) {
             return;
         }
-        try {
-            executor.execute(() -> {
-                try {
-                    U result = function.apply((V) value);
-                    future.complete(result);
-                } catch (Throwable t) {
-                    future.completeExceptionally(t);
-                }
-            });
-        } catch (RejectedExecutionException e) {
-            future.completeExceptionally(wrapToInstanceNotActiveException(e));
-        }
+        executeAsync(executor, future, () -> {
+            try {
+                U result = function.apply((V) value);
+                future.complete(result);
+            } catch (Throwable t) {
+                future.completeExceptionally(t);
+            }
+        });
     }
 
     protected void unblockRun(@Nonnull final Runnable runnable,
@@ -919,18 +911,14 @@ public abstract class AbstractInvocationFuture<V> extends InternalCompletableFut
             value = (V) result;
         }
 
-        try {
-            executor.execute(() -> {
-                try {
-                    U r = fn.apply(value, throwable);
-                    future.complete(r);
-                } catch (Throwable t) {
-                    future.completeExceptionally(t);
-                }
-            });
-        } catch (RejectedExecutionException e) {
-            future.completeExceptionally(wrapToInstanceNotActiveException(e));
-        }
+        executeAsync(executor, future, () -> {
+            try {
+                U r = fn.apply(value, throwable);
+                future.complete(r);
+            } catch (Throwable t) {
+                future.completeExceptionally(t);
+            }
+        });
     }
 
     protected void unblockWhenComplete(@Nonnull final BiConsumer<? super V, ? super Throwable> biConsumer,
@@ -947,19 +935,15 @@ public abstract class AbstractInvocationFuture<V> extends InternalCompletableFut
             value = (V) result;
         }
 
-        try {
-            executor.execute(() -> {
-                try {
-                    biConsumer.accept(value, throwable);
-                } catch (Throwable t) {
-                    completeDependentExceptionally(future, throwable, t);
-                    return;
-                }
-                completeDependent(future, value, throwable);
-            });
-        } catch (RejectedExecutionException e) {
-            future.completeExceptionally(wrapToInstanceNotActiveException(e));
-        }
+        executeAsync(executor, future, () -> {
+            try {
+                biConsumer.accept(value, throwable);
+            } catch (Throwable t) {
+                completeDependentExceptionally(future, throwable, t);
+                return;
+            }
+            completeDependent(future, value, throwable);
+        });
     }
 
     private void unblockExceptionally(@Nonnull Function<Throwable, ? extends V> fn,
@@ -986,24 +970,20 @@ public abstract class AbstractInvocationFuture<V> extends InternalCompletableFut
             return;
         }
         final V res = (V) result;
-        try {
-            executor.execute(() -> {
-                try {
-                    CompletionStage<U> r = function.apply(res);
-                    r.whenCompleteAsync((v, t) -> {
-                        if (t == null) {
-                            future.complete(v);
-                        } else {
-                            future.completeExceptionally(t);
-                        }
-                    }, CALLER_RUNS);
-                } catch (Throwable t) {
-                    future.completeExceptionally(t);
-                }
-            });
-        } catch (RejectedExecutionException e) {
-            future.completeExceptionally(wrapToInstanceNotActiveException(e));
-        }
+        executeAsync(executor, future, () -> {
+            try {
+                CompletionStage<U> r = function.apply(res);
+                r.whenCompleteAsync((v, t) -> {
+                    if (t == null) {
+                        future.complete(v);
+                    } else {
+                        future.completeExceptionally(t);
+                    }
+                }, CALLER_RUNS);
+            } catch (Throwable t) {
+                future.completeExceptionally(t);
+            }
+        });
     }
 
     @SuppressWarnings("checkstyle:npathcomplexity")
@@ -1030,14 +1010,17 @@ public abstract class AbstractInvocationFuture<V> extends InternalCompletableFut
             otherFuture.whenCompleteAsync((v, t) -> {
                 if (t != null) {
                     future.completeExceptionally(t);
+                    return;
                 }
-                try {
-                    R r = function.apply(value, v);
-                    future.complete(r);
-                } catch (Throwable e) {
-                    future.completeExceptionally(e);
-                }
-            }, executor);
+                executeAsync(executor, future, () -> {
+                    try {
+                        R r = function.apply(value, v);
+                        future.complete(r);
+                    } catch (Throwable e) {
+                        future.completeExceptionally(e);
+                    }
+                });
+            }, CALLER_RUNS);
             return;
         }
         // both futures are done
@@ -1046,18 +1029,14 @@ public abstract class AbstractInvocationFuture<V> extends InternalCompletableFut
             return;
         }
         U otherValue = otherFuture.join();
-        try {
-            executor.execute(() -> {
-                try {
-                    R r = function.apply(value, otherValue);
-                    future.complete(r);
-                } catch (Throwable t) {
-                    future.completeExceptionally(t);
-                }
-            });
-        } catch (RejectedExecutionException e) {
-            future.completeExceptionally(wrapToInstanceNotActiveException(e));
-        }
+        executeAsync(executor, future, () -> {
+            try {
+                R r = function.apply(value, otherValue);
+                future.complete(r);
+            } catch (Throwable t) {
+                future.completeExceptionally(t);
+            }
+        });
     }
 
     @SuppressWarnings("checkstyle:npathcomplexity")
@@ -1076,14 +1055,17 @@ public abstract class AbstractInvocationFuture<V> extends InternalCompletableFut
             otherFuture.whenCompleteAsync((u, t) -> {
                 if (t != null) {
                     future.completeExceptionally(t);
+                    return;
                 }
-                try {
-                    action.accept((V) value, u);
-                    future.complete(null);
-                } catch (Throwable e) {
-                    future.completeExceptionally(e);
-                }
-            }, executor);
+                executeAsync(executor, future, () -> {
+                    try {
+                        action.accept((V) value, u);
+                        future.complete(null);
+                    } catch (Throwable e) {
+                        future.completeExceptionally(e);
+                    }
+                });
+            }, CALLER_RUNS);
             return;
         }
         // both futures are done
@@ -1092,18 +1074,14 @@ public abstract class AbstractInvocationFuture<V> extends InternalCompletableFut
             return;
         }
         U otherValue = otherFuture.join();
-        try {
-            executor.execute(() -> {
-                try {
-                    action.accept((V) value, otherValue);
-                    future.complete(null);
-                } catch (Throwable t) {
-                    future.completeExceptionally(t);
-                }
-            });
-        } catch (RejectedExecutionException e) {
-            future.completeExceptionally(wrapToInstanceNotActiveException(e));
-        }
+        executeAsync(executor, future, () -> {
+            try {
+                action.accept((V) value, otherValue);
+                future.complete(null);
+            } catch (Throwable t) {
+                future.completeExceptionally(t);
+            }
+        });
     }
 
     private void unblockRunAfterBoth(@Nonnull CompletableFuture<?> otherFuture,
@@ -1121,14 +1099,17 @@ public abstract class AbstractInvocationFuture<V> extends InternalCompletableFut
             otherFuture.whenCompleteAsync((u, t) -> {
                 if (t != null) {
                     future.completeExceptionally(t);
+                    return;
                 }
-                try {
-                    action.run();
-                    future.complete(null);
-                } catch (Throwable e) {
-                    future.completeExceptionally(e);
-                }
-            }, executor);
+                executeAsync(executor, future, () -> {
+                    try {
+                        action.run();
+                        future.complete(null);
+                    } catch (Throwable e) {
+                        future.completeExceptionally(e);
+                    }
+                });
+            }, CALLER_RUNS);
             return;
         }
         // both futures are done
@@ -1303,18 +1284,14 @@ public abstract class AbstractInvocationFuture<V> extends InternalCompletableFut
     private CompletableFuture<Void> runAfter0(@Nonnull CompletableFuture<Void> result,
                                               @Nonnull Runnable action,
                                               @Nonnull Executor executor) {
-        try {
-            executor.execute(() -> {
-                try {
-                    action.run();
-                    result.complete(null);
-                } catch (Throwable t) {
-                    result.completeExceptionally(t);
-                }
-            });
-        } catch (RejectedExecutionException e) {
-            result.completeExceptionally(wrapToInstanceNotActiveException(e));
-        }
+        executeAsync(executor, result, () -> {
+            try {
+                action.run();
+                result.complete(null);
+            } catch (Throwable t) {
+                result.completeExceptionally(t);
+            }
+        });
         return result;
     }
 
@@ -1322,18 +1299,14 @@ public abstract class AbstractInvocationFuture<V> extends InternalCompletableFut
                                                  @Nonnull Consumer<? super V> consumer,
                                                  @Nonnull Executor executor,
                                                  V value) {
-        try {
-            executor.execute(() -> {
-                try {
-                    consumer.accept(value);
-                    result.complete(null);
-                } catch (Throwable t) {
-                    result.completeExceptionally(t);
-                }
-            });
-        } catch (RejectedExecutionException e) {
-            result.completeExceptionally(wrapToInstanceNotActiveException(e));
-        }
+        executeAsync(executor, result, () -> {
+            try {
+                consumer.accept(value);
+                result.complete(null);
+            } catch (Throwable t) {
+                result.completeExceptionally(t);
+            }
+        });
         return result;
     }
 
@@ -1341,17 +1314,13 @@ public abstract class AbstractInvocationFuture<V> extends InternalCompletableFut
                                               @Nonnull Function<? super V, U> consumer,
                                               @Nonnull Executor executor,
                                               V value) {
-        try {
-            executor.execute(() -> {
-                try {
-                    future.complete(consumer.apply(value));
-                } catch (Throwable t) {
-                    future.completeExceptionally(t);
-                }
-            });
-        } catch (RejectedExecutionException e) {
-            future.completeExceptionally(wrapToInstanceNotActiveException(e));
-        }
+        executeAsync(executor, future, () -> {
+            try {
+                future.complete(consumer.apply(value));
+            } catch (Throwable t) {
+                future.completeExceptionally(t);
+            }
+        });
         return future;
     }
 
@@ -1495,6 +1464,32 @@ public abstract class AbstractInvocationFuture<V> extends InternalCompletableFut
         void execute(@Nonnull Executor executor, V value, T throwable);
     }
 
+    private void executeAsync(@Nonnull Executor executor,
+                              @Nonnull CompletableFuture<?> dependent,
+                              @Nonnull Runnable task) {
+        try {
+            executor.execute(task);
+        } catch (RejectedExecutionException e) {
+            dependent.completeExceptionally(wrapToInstanceNotActiveException(e));
+        } catch (Throwable t) {
+            dependent.completeExceptionally(t);
+        }
+    }
+
+    private void executeForWaiter(@Nonnull Executor executor,
+                                  @Nonnull CompletableFuture<?> dependent,
+                                  @Nonnull Runnable task) {
+        try {
+            executor.execute(task);
+        } catch (RejectedExecutionException e) {
+            dependent.completeExceptionally(wrapToInstanceNotActiveException(e));
+            throw e;
+        } catch (Throwable t) {
+            dependent.completeExceptionally(t);
+            throw t;
+        }
+    }
+
     // a WaitNode for a Function<V, R>
     protected final class ApplyNode<V, R> implements UniWaiter {
         final CompletableFuture<R> future;
@@ -1510,18 +1505,13 @@ public abstract class AbstractInvocationFuture<V> extends InternalCompletableFut
             if (cascadeException(value, future)) {
                 return;
             }
-            try {
-                executor.execute(() -> {
-                    try {
-                        future.complete(function.apply((V) value));
-                    } catch (Throwable t) {
-                        future.completeExceptionally(t);
-                    }
-                });
-            } catch (RejectedExecutionException e) {
-                future.completeExceptionally(wrapToInstanceNotActiveException(e));
-                throw e;
-            }
+            executeForWaiter(executor, future, () -> {
+                try {
+                    future.complete(function.apply((V) value));
+                } catch (Throwable t) {
+                    future.completeExceptionally(t);
+                }
+            });
         }
     }
 
@@ -1562,18 +1552,13 @@ public abstract class AbstractInvocationFuture<V> extends InternalCompletableFut
 
         @Override
         public void execute(@Nonnull Executor executor, V value, Throwable throwable) {
-            try {
-                executor.execute(() -> {
-                    try {
-                        future.complete(biFunction.apply(value, throwable));
-                    } catch (Throwable t) {
-                        future.completeExceptionally(t);
-                    }
-                });
-            } catch (RejectedExecutionException exception) {
-                future.completeExceptionally(wrapToInstanceNotActiveException(exception));
-                throw exception;
-            }
+            executeForWaiter(executor, future, () -> {
+                try {
+                    future.complete(biFunction.apply(value, throwable));
+                } catch (Throwable t) {
+                    future.completeExceptionally(t);
+                }
+            });
         }
     }
 
@@ -1589,20 +1574,15 @@ public abstract class AbstractInvocationFuture<V> extends InternalCompletableFut
 
         @Override
         public void execute(@Nonnull Executor executor, V value, T throwable) {
-            try {
-                executor.execute(() -> {
-                    try {
-                        biConsumer.accept(value, throwable);
-                    } catch (Throwable t) {
-                        completeDependentExceptionally(future, throwable, t);
-                        return;
-                    }
-                    complete(value, throwable);
-                });
-            } catch (RejectedExecutionException exception) {
-                future.completeExceptionally(wrapToInstanceNotActiveException(exception));
-                throw exception;
-            }
+            executeForWaiter(executor, future, () -> {
+                try {
+                    biConsumer.accept(value, throwable);
+                } catch (Throwable t) {
+                    completeDependentExceptionally(future, throwable, t);
+                    return;
+                }
+                complete(value, throwable);
+            });
         }
 
         private void complete(V value, T throwable) {
@@ -1629,19 +1609,14 @@ public abstract class AbstractInvocationFuture<V> extends InternalCompletableFut
             if (cascadeException(value, future)) {
                 return;
             }
-            try {
-                executor.execute(() -> {
-                    try {
-                        consumer.accept((T) value);
-                        future.complete(null);
-                    } catch (Throwable t) {
-                        future.completeExceptionally(t);
-                    }
-                });
-            } catch (RejectedExecutionException exception) {
-                future.completeExceptionally(wrapToInstanceNotActiveException(exception));
-                throw exception;
-            }
+            executeForWaiter(executor, future, () -> {
+                try {
+                    consumer.accept((T) value);
+                    future.complete(null);
+                } catch (Throwable t) {
+                    future.completeExceptionally(t);
+                }
+            });
         }
     }
 
@@ -1660,19 +1635,14 @@ public abstract class AbstractInvocationFuture<V> extends InternalCompletableFut
             if (cascadeException(resolved, future)) {
                 return;
             }
-            try {
-                executor.execute(() -> {
-                    try {
-                        runnable.run();
-                        future.complete(null);
-                    } catch (Throwable t) {
-                        future.completeExceptionally(t);
-                    }
-                });
-            } catch (RejectedExecutionException exception) {
-                future.completeExceptionally(wrapToInstanceNotActiveException(exception));
-                throw exception;
-            }
+            executeForWaiter(executor, future, () -> {
+                try {
+                    runnable.run();
+                    future.complete(null);
+                } catch (Throwable t) {
+                    future.completeExceptionally(t);
+                }
+            });
         }
     }
 
@@ -1690,25 +1660,20 @@ public abstract class AbstractInvocationFuture<V> extends InternalCompletableFut
             if (cascadeException(resolved, future)) {
                 return;
             }
-            try {
-                executor.execute(() -> {
-                    try {
-                        CompletionStage<U> r = function.apply((T) resolved);
-                        r.whenCompleteAsync((v, t) -> {
-                            if (t == null) {
-                                future.complete(v);
-                            } else {
-                                future.completeExceptionally(t);
-                            }
-                        }, CALLER_RUNS);
-                    } catch (Throwable t) {
-                        future.completeExceptionally(t);
-                    }
-                });
-            } catch (RejectedExecutionException exception) {
-                future.completeExceptionally(wrapToInstanceNotActiveException(exception));
-                throw exception;
-            }
+            executeForWaiter(executor, future, () -> {
+                try {
+                    CompletionStage<U> r = function.apply((T) resolved);
+                    r.whenCompleteAsync((v, t) -> {
+                        if (t == null) {
+                            future.complete(v);
+                        } else {
+                            future.completeExceptionally(t);
+                        }
+                    }, CALLER_RUNS);
+                } catch (Throwable t) {
+                    future.completeExceptionally(t);
+                }
+            });
         }
     }
 
@@ -1739,14 +1704,17 @@ public abstract class AbstractInvocationFuture<V> extends InternalCompletableFut
                     }
                     if (t != null) {
                         result.completeExceptionally(t);
+                        return;
                     }
-                    try {
-                        R r = process((T) resolved, u);
-                        result.complete(r);
-                    } catch (Throwable e) {
-                        result.completeExceptionally(e);
-                    }
-                }, executor);
+                    executeAsync(executor, result, () -> {
+                        try {
+                            R r = process((T) resolved, u);
+                            result.complete(r);
+                        } catch (Throwable e) {
+                            result.completeExceptionally(e);
+                        }
+                    });
+                }, CALLER_RUNS);
                 return;
             }
             if (!executed.compareAndSet(false, true)) {
@@ -1760,19 +1728,14 @@ public abstract class AbstractInvocationFuture<V> extends InternalCompletableFut
                 return;
             }
             U otherValue = otherFuture.join();
-            try {
-                executor.execute(() -> {
-                    try {
-                        R r = process((T) resolved, otherValue);
-                        result.complete(r);
-                    } catch (Throwable t) {
-                        result.completeExceptionally(t);
-                    }
-                });
-            } catch (RejectedExecutionException exception) {
-                result.completeExceptionally(wrapToInstanceNotActiveException(exception));
-                throw exception;
-            }
+            executeForWaiter(executor, result, () -> {
+                try {
+                    R r = process((T) resolved, otherValue);
+                    result.complete(r);
+                } catch (Throwable t) {
+                    result.completeExceptionally(t);
+                }
+            });
         }
 
         abstract R process(T t, U u);
@@ -1831,10 +1794,12 @@ public abstract class AbstractInvocationFuture<V> extends InternalCompletableFut
     // common superclass of waiters for either of two futures (applyEither, acceptEither, runAfterEither)
     protected abstract class AbstractEitherNode<T, R> implements UniWaiter, BiConsumer<T, Throwable> {
         final CompletableFuture<R> result;
+        final Executor executor;
         final AtomicBoolean executed;
 
-        AbstractEitherNode(CompletableFuture<R> future) {
+        AbstractEitherNode(CompletableFuture<R> future, Executor executor) {
             this.result = future;
+            this.executor = executor;
             this.executed = new AtomicBoolean();
         }
 
@@ -1846,19 +1811,14 @@ public abstract class AbstractInvocationFuture<V> extends InternalCompletableFut
             if (cascadeException(resolved, result)) {
                 return;
             }
-            try {
-                executor.execute(() -> {
-                    try {
-                        R r = process((T) resolved);
-                        result.complete(r);
-                    } catch (Throwable t) {
-                        result.completeExceptionally(t);
-                    }
-                });
-            } catch (RejectedExecutionException exception) {
-                result.completeExceptionally(wrapToInstanceNotActiveException(exception));
-                throw exception;
-            }
+            executeForWaiter(executor, result, () -> {
+                try {
+                    R r = process((T) resolved);
+                    result.complete(r);
+                } catch (Throwable t) {
+                    result.completeExceptionally(t);
+                }
+            });
         }
 
         @Override
@@ -1868,13 +1828,16 @@ public abstract class AbstractInvocationFuture<V> extends InternalCompletableFut
             }
             if (throwable != null) {
                 result.completeExceptionally(throwable);
+                return;
             }
-            try {
-                R r = process(t);
-                result.complete(r);
-            } catch (Throwable e) {
-                result.completeExceptionally(e);
-            }
+            executeAsync(executor, result, () -> {
+                try {
+                    R r = process(t);
+                    result.complete(r);
+                } catch (Throwable e) {
+                    result.completeExceptionally(e);
+                }
+            });
         }
 
         abstract R process(T t);
@@ -1883,8 +1846,8 @@ public abstract class AbstractInvocationFuture<V> extends InternalCompletableFut
     private final class RunAfterEither<T> extends AbstractEitherNode<T, Void> {
         final Runnable action;
 
-        RunAfterEither(CompletableFuture<Void> future, Runnable action) {
-            super(future);
+        RunAfterEither(CompletableFuture<Void> future, Runnable action, Executor executor) {
+            super(future, executor);
             this.action = action;
         }
 
@@ -1898,8 +1861,8 @@ public abstract class AbstractInvocationFuture<V> extends InternalCompletableFut
     private final class AcceptEither<T> extends AbstractEitherNode<T, Void> {
         final Consumer<T> action;
 
-        AcceptEither(CompletableFuture<Void> future, Consumer<T> action) {
-            super(future);
+        AcceptEither(CompletableFuture<Void> future, Consumer<T> action, Executor executor) {
+            super(future, executor);
             this.action = action;
         }
 
@@ -1913,8 +1876,8 @@ public abstract class AbstractInvocationFuture<V> extends InternalCompletableFut
     private final class ApplyEither<T, R> extends AbstractEitherNode<T, R> {
         final Function<T, R> action;
 
-        ApplyEither(CompletableFuture<R> future, Function<T, R> action) {
-            super(future);
+        ApplyEither(CompletableFuture<R> future, Function<T, R> action, Executor executor) {
+            super(future, executor);
             this.action = action;
         }
 

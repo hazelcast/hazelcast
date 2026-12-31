@@ -49,8 +49,9 @@ import com.hazelcast.spi.impl.NodeEngine;
 import javax.annotation.Nonnull;
 import java.util.Collection;
 import java.util.EventListener;
-import java.util.HashMap;
+import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Future;
 
 import static com.hazelcast.core.EntryEventType.ADDED;
@@ -65,7 +66,8 @@ import static com.hazelcast.replicatedmap.impl.ReplicatedMapService.SERVICE_NAME
 public class ReplicatedMapEventPublishingService
         implements EventPublishingService {
 
-    private final HashMap<String, Boolean> statisticsMap = new HashMap<>();
+    /** {@link AbstractEventData#getMapName} -> {@link ReplicatedMapConfig#isStatisticsEnabled} */
+    private final Map<String, Boolean> statisticsMap = new ConcurrentHashMap<>();
 
     private final ReplicatedMapService replicatedMapService;
     private final NodeEngine nodeEngine;
